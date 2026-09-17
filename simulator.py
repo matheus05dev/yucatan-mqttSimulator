@@ -1,10 +1,16 @@
 import json
 import time
+import subprocess
 import random
 import os
 import requests
+import hmac
+import hashlib
+from dotenv import load_dotenv
 
 import paho.mqtt.client as mqtt
+
+load_dotenv() # Carrega as variáveis do arquivo .env
 
 # Configurações do MQTT
 BROKER = "localhost" # Modifique se o broker não estiver rodando na sua máquina
@@ -12,6 +18,44 @@ PORT = 1883
 
 API_URL = "http://127.0.0.1:8000/stations/"
 ARQUIVO_CONFIG = "estacao_config.txt"
+SECRET_KEY = os.getenv("HARDWARE_SECRET_TOKEN") # Chave p/ assinatura HMAC
+
+if not SECRET_KEY:
+    print("❌ ERRO CRÍTICO: 'HARDWARE_SECRET_TOKEN' não encontrado no arquivo .env!")
+    exit(1)
+
+def scan_windows_wifi():
+    """ Escaneia BSSIDs (MACs) e Sinal do Windows. """
+    redes = []
+    try:
+        # Pega do Windows (Inglês ou Português local)
+        output = subprocess.check_output("netsh wlan show networks mode=bssid", shell=True, text=True, errors="replace")
+    except Exception:
+        return []
+    
+    current_bssid = None
+    for line in output.split('\n'):
+        line = line.strip()
+        if "BSSID" in line:
+            parts = line.split(":", 1)
+            if len(parts) > 1:
+                current_bssid = parts[1].strip()
+        elif "Sinal" in line or "Signal" in line:
+            parts = line.split(":", 1)
+            if len(parts) > 1:
+                sinal_str = parts[1].strip().replace("%", "")
+                try:
+                    sinal_pct = int(sinal_str)
+                    sinal_dbm = (sinal_pct // 2) - 100
+                    if current_bssid:
+                        redes.append({
+                            "macAddress": current_bssid,
+                            "signalStrength": sinal_dbm
+                        })
+                        current_bssid = None
+                except ValueError:
+                    pass
+    return redes
 
 def provisionar_estacao():
     # 1. Verifica se já temos o UUID salvo localmente
@@ -122,8 +166,11 @@ def main():
         modos = {'1': 'Estável', '2': 'Chuvoso', '3': 'Frio', '4': 'Esfriando'}
         print(f"\n📡 Iniciando simulação da estação [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
         
+        loop_counter = 0
+        
         while True:
             # Lógica de atualização (progressiva) para cada "loop/tick" da estação
+            loop_counter += 1
             
             if escolha == '1': # Estável
                 state["temperatura"] += random.uniform(-0.5, 0.5)
@@ -147,7 +194,6 @@ def main():
                 state["luz_pct"] -= random.randint(1, 3)           # Fica mais escuro
             
             # === Limitadores de Segurança Computacionais ===
-            # Evita que os dados passem do mundo real e gerem bugs bofos
             state["temperatura"] = max(-10.0, min(50.0, state["temperatura"]))
             state["umidade"] = max(0, min(100, state["umidade"]))
             state["luz_pct"] = max(0, min(100, state["luz_pct"]))
@@ -161,13 +207,37 @@ def main():
             
             # Gerando a string do Payload de envio no JSON requerido
             payload = {
+                "station_id": station_id,
                 "temperatura": round(state["temperatura"], 1),
                 "umidade": int(state["umidade"]),
                 "luz_pct": int(state["luz_pct"]),
                 "pressao": int(state["pressao"]),
                 "gas": state["gas"],
-                "chuva_mm": round(state["chuva_mm"], 4)
+                "chuva_mm": int(state["chuva_mm"]) # Igual ao C++, convertemos pra INT finalizado
             }
+            
+            # --- Adicionado: Nonce e Assinatura HMAC (Espelha o ESP32) ---
+            nonce = int(time.time() * 1000)
+            payload["nonce"] = nonce
+            
+            wifi_str = ""
+            # --- Adicionado: Escaneia o Wi-Fi Real do PC Nativamente apenas 1 vez ---
+            if loop_counter == 1:
+                payload["redes_wifi"] = scan_windows_wifi()
+                
+                # Montamos a string de wifi dinamicamente (mesma ordem do array)
+                for rede in payload["redes_wifi"]:
+                    wifi_str += f"|{rede['macAddress']}|{rede['signalStrength']}"
+            
+            # A base do texto deve usar os mesmos valores da telemetria e o wifi appends
+            texto_base_mqtt = f"{station_id}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}{wifi_str}"
+            
+            signature = hmac.new(
+                SECRET_KEY.encode(),
+                texto_base_mqtt.encode(),
+                hashlib.sha256
+            ).hexdigest()
+            payload["signature"] = signature
             
             mensagem_json = json.dumps(payload)
             client.publish(TOPIC, mensagem_json)

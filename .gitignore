@@ -1,0 +1,11 @@
+# Ambientes Virtuais (Python)
+venv/
+.venv/
+env/
+__pycache__/
+
+# Variáveis de Ambiente e Segredos
+.env
+
+# Arquivos Gerados Localmente pelo Simulador
+estacao_config.txt
