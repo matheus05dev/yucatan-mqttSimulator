@@ -1,4 +1,4 @@
-# 🌦️ Simulador de Clima MQTT - Yacutan
+# 🌦️ Simulador de Clima MQTT - Yucatan
 
 Um simulador virtual em Python focado em emular o comportamento de um microcontrolador **ESP32** atuando como uma estação meteorológica inteligente. Ele foi desenvolvido para facilitar os testes da **API Yacutan**, gerando métricas de clima dinâmicas e realistas, sem a necessidade de um hardware físico conectado o tempo todo!
 
