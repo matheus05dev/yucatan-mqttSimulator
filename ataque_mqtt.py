@@ -42,30 +42,51 @@ def exibir_menu():
     print("\n" + "="*50)
     print("💀 ARSENAL DE ATAQUES IoT YACUTAN 💀")
     print("="*50)
-    print("1 - Ataque Man-In-The-Middle (DADOS FALSOS com Assinatura Real)")
-    print("2 - Ataque de Replay (Tempo Obsoleto)")
-    print("3 - Manipulação da Triangulação AES-GCM")
-    print("4 - Spam Ghost (Criar Estações Falsas pra lotar PostgreSQL)")
-    print("5 - ATAQUE DE SPOOFING (Banir Estação Vítima por Falso-Positivo)")
+    print("1 - MITM COM Chave Secreta (Dados Falsos + Assinatura Válida)")
+    print("2 - MITM SEM Chave Secreta (Dados Falsos + Assinatura Inventada)")
+    print("3 - Ataque de Replay (Tempo Obsoleto)")
+    print("4 - Manipulação da Triangulação AES-GCM")
+    print("5 - Spam Ghost (Criar Estações Falsas pra lotar PostgreSQL)")
+    print("6 - ATAQUE DE SPOOFING (Banir Estação Vítima por Falso-Positivo)")
     print("0 - Sair")
-    return input("\n➡️ Escolha a sua arma (0-5): ").strip()
+    return input("\n➡️ Escolha a sua arma (0-6): ").strip()
 
 def executar_ataque(client, opcao):
     if opcao == '1':
-        log("\n>> [ATAQUE 1] Man-In-The-Middle")
+        log("\n>> [ATAQUE 1] MITM COM Chave Secreta")
+        log("🔑 Cenário: Invasor POSSUI a chave secreta e forja dados com HMAC VÁLIDO.")
         fake_uuid = str(uuid.uuid4())
         nonce = int(time.time() * 1000)
-        texto_base = f"{fake_uuid}|{nonce}|25|60|80|1013|0|0"
+        texto_base = f"{fake_uuid}|{nonce}|999|99|99|9999|999|99"
         sig_real = hmac.new(REAL_SECRET.encode(), texto_base.encode(), hashlib.sha256).hexdigest()
         
         payload = {
-            "station_id": fake_uuid, "temperatura": 999, "umidade": 60, "luz_pct": 80,
-            "pressao": 1013, "gas": 0, "chuva_mm": 0, "nonce": nonce, "signature": sig_real 
+            "station_id": fake_uuid, "temperatura": 999, "umidade": 99, "luz_pct": 99,
+            "pressao": 9999, "gas": 999, "chuva_mm": 99, "nonce": nonce, "signature": sig_real 
         }
-        client.publish(f"estacao/{fake_uuid}/dados", json.dumps(payload))
-        log(f"📡 Temperatura=999 enviada na UUID {fake_uuid}. A API deve acusar Invasão HMAC.")
+        payload_str = json.dumps(payload)
+        client.publish(f"estacao/{fake_uuid}/dados", payload_str)
+        log(f"📡 Payload: {payload_str}")
+        log(f"🛡️ A assinatura HMAC é MATEMATICAMENTE VÁLIDA para esses dados falsos.")
         
     elif opcao == '2':
+        log("\n>> [ATAQUE 2] MITM SEM Chave Secreta")
+        log("🔒 Cenário: Invasor NÃO possui a chave e tenta chutar uma assinatura.")
+        fake_uuid = str(uuid.uuid4())
+        nonce = int(time.time() * 1000)
+        texto_base = f"{fake_uuid}|{nonce}|999|99|99|9999|999|99"
+        fake_sig = hmac.new(b"chave_inventada_pelo_hacker", texto_base.encode(), hashlib.sha256).hexdigest()
+        
+        payload = {
+            "station_id": fake_uuid, "temperatura": 999, "umidade": 99, "luz_pct": 99,
+            "pressao": 9999, "gas": 999, "chuva_mm": 99, "nonce": nonce, "signature": fake_sig 
+        }
+        payload_str = json.dumps(payload)
+        client.publish(f"estacao/{fake_uuid}/dados", payload_str)
+        log(f"📡 Payload: {payload_str}")
+        log(f"🛡️ A assinatura HMAC é INVÁLIDA (chave errada). A API deve rejeitar.")
+        
+    elif opcao == '3':
         log("\n>> [ATAQUE 2] Replay Attack")
         old_nonce = int(time.time() * 1000) - (1000 * 60 * 60 * 2) # 2 horas
         texto_base_old = f"{station_default}|{old_nonce}|25|60|80|1013|0|0"
@@ -78,7 +99,7 @@ def executar_ataque(client, opcao):
         client.publish(f"estacao/{station_default}/dados", json.dumps(payload))
         log("📡 Pacote de 2 horas atrás enviado.")
         
-    elif opcao == '3':
+    elif opcao == '4':
         log("\n>> [ATAQUE 3] Manipulação AES-GCM")
         aes_key = hashlib.sha256(REAL_SECRET.encode()).digest()
         aesgcm = AESGCM(aes_key)
@@ -99,7 +120,7 @@ def executar_ataque(client, opcao):
         client.publish(f"estacao/{station_default}/localizacao", json.dumps(payload_loc))
         log("📡 Ciphertext flipado enviado.")
         
-    elif opcao == '4':
+    elif opcao == '5':
         num_req = int(input("Digite quantas estações falsas você quer criar no Banco: "))
         log(f"\n>> [ATAQUE 4] SPAM Ghost ({num_req} Estações)")
         for i in range(num_req):
@@ -112,7 +133,7 @@ def executar_ataque(client, opcao):
             }))
         log("📡 Spam Concluído!")
 
-    elif opcao == '5':
+    elif opcao == '6':
         num_req = int(input("Quantidade de disparos (Ex: 20 disparos banem a estação no Firewall de Rate Limit): "))
         log(f"\n>> [ATAQUE 5] Spoofing ID (Modo Sniffer Automático)")
         log("�️ Escutando a rede aguardando um ESP32 transmitir para roubar o ID...")
