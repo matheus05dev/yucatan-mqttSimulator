@@ -6,11 +6,34 @@ import os
 import requests
 import hmac
 import hashlib
+import base64
+import uuid
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from dotenv import load_dotenv
 
 import paho.mqtt.client as mqtt
 
 load_dotenv() # Carrega as variáveis do arquivo .env
+
+def get_mac_address():
+    mac = uuid.getnode()
+    return ':'.join(('%012x' % mac)[i:i+2] for i in range(0, 12, 2)).upper()
+
+def encrypt_aes_gcm(payload: str, secret_key: str):
+    aes_key = hashlib.sha256(secret_key.encode('utf-8')).digest()
+    aesgcm = AESGCM(aes_key)
+    iv = os.urandom(12)
+    plaintext = payload.encode('utf-8')
+    ciphertext_and_tag = aesgcm.encrypt(iv, plaintext, None)
+    
+    ciphertext = ciphertext_and_tag[:-16]
+    tag = ciphertext_and_tag[-16:]
+    
+    b64_iv = base64.b64encode(iv).decode('utf-8')
+    b64_tag = base64.b64encode(tag).decode('utf-8')
+    b64_cipher = base64.b64encode(ciphertext).decode('utf-8')
+    
+    return b64_iv, b64_tag, b64_cipher
 
 # Configurações do MQTT
 BROKER = "localhost" # Modifique se o broker não estiver rodando na sua máquina
@@ -120,7 +143,9 @@ def main():
     
     # 🌟 Pegando o UUID automaticamente! 
     station_id = provisionar_estacao()
-    TOPIC = f"estacao/{station_id}/dados"
+    mac_address = get_mac_address()
+    TOPIC_DADOS = f"estacao/{station_id}/dados"
+    TOPIC_LOC = f"estacao/{station_id}/localizacao"
     
     # Estado inicial base
     state = {
@@ -208,7 +233,8 @@ def main():
             # Gerando a string do Payload de envio no JSON requerido
             payload = {
                 "station_id": station_id,
-                "temperatura": round(state["temperatura"], 1),
+                "mac": mac_address,
+                "temperatura": int(state["temperatura"]),
                 "umidade": int(state["umidade"]),
                 "luz_pct": int(state["luz_pct"]),
                 "pressao": int(state["pressao"]),
@@ -216,21 +242,40 @@ def main():
                 "chuva_mm": int(state["chuva_mm"]) # Igual ao C++, convertemos pra INT finalizado
             }
             
+            # --- Adicionado: Escaneia o Wi-Fi Real do PC Nativamente apenas 1 vez ---
+            if loop_counter == 1:
+                print("\n🔎 Escaneando redes locais para Triangulacao Segura...")
+                redes = scan_windows_wifi()
+                if redes:
+                    doc_loc = {
+                        "station_id": station_id,
+                        "redes_wifi": redes[:10]
+                    }
+                    plain_loc = json.dumps(doc_loc)
+                    b64_iv, b64_tag, b64_cipher = encrypt_aes_gcm(plain_loc, SECRET_KEY)
+                    
+                    doc_out = {
+                        "station_id": station_id,
+                        "iv": b64_iv,
+                        "tag": b64_tag,
+                        "ciphertext": b64_cipher
+                    }
+                    json_payload_loc = json.dumps(doc_out)
+                    
+                    print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND (LOCALIZACAO AES-GCM) ===\n{json_payload_loc}")
+                    
+                    ret_loc = client.publish(TOPIC_LOC, json_payload_loc)
+                    if ret_loc.rc == mqtt.MQTT_ERR_SUCCESS:
+                        print("[OK] Publicado Payload Blindado de Geolocalizacao")
+                    else:
+                        print("[ERRO] MQTT Negou o pacote de geolocalizacao.")
+            
             # --- Adicionado: Nonce e Assinatura HMAC (Espelha o ESP32) ---
             nonce = int(time.time() * 1000)
             payload["nonce"] = nonce
             
-            wifi_str = ""
-            # --- Adicionado: Escaneia o Wi-Fi Real do PC Nativamente apenas 1 vez ---
-            if loop_counter == 1:
-                payload["redes_wifi"] = scan_windows_wifi()
-                
-                # Montamos a string de wifi dinamicamente (mesma ordem do array)
-                for rede in payload["redes_wifi"]:
-                    wifi_str += f"|{rede['macAddress']}|{rede['signalStrength']}"
-            
-            # A base do texto deve usar os mesmos valores da telemetria e o wifi appends
-            texto_base_mqtt = f"{station_id}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}{wifi_str}"
+            # A string-base pura do clima (agora desvinculada do Wi-Fi)
+            texto_base_mqtt = f"{station_id}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}"
             
             signature = hmac.new(
                 SECRET_KEY.encode(),
@@ -240,9 +285,14 @@ def main():
             payload["signature"] = signature
             
             mensagem_json = json.dumps(payload)
-            client.publish(TOPIC, mensagem_json)
             
-            print(f"[{time.strftime('%H:%M:%S')}] {mensagem_json}")
+            print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND ===\n{mensagem_json}")
+            
+            ret_dados = client.publish(TOPIC_DADOS, mensagem_json)
+            if ret_dados.rc == mqtt.MQTT_ERR_SUCCESS:
+                print("[OK] Publicado Payload Seguro (RNG Nonce + Full HMAC)")
+            else:
+                print("[ERRO] MQTT Negou o pacote.")
             
             # Fica em estado vegetativo aguardando próximo pulso
             time.sleep(5)
