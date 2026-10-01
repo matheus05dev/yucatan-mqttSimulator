@@ -3,7 +3,6 @@ import time
 import subprocess
 import random
 import os
-import requests
 import hmac
 import hashlib
 import base64
@@ -39,7 +38,6 @@ def encrypt_aes_gcm(payload: str, secret_key: str):
 BROKER = "localhost" # Modifique se o broker não estiver rodando na sua máquina
 PORT = 1883
 
-API_URL = "http://127.0.0.1:8000/stations/"
 ARQUIVO_CONFIG = "estacao_config.txt"
 SECRET_KEY = os.getenv("HARDWARE_SECRET_TOKEN") # Chave p/ assinatura HMAC
 
@@ -88,33 +86,16 @@ def provisionar_estacao():
             print(f"✅ Estação já registrada! Usando UUID recuperado: {station_id}")
             return station_id
             
-    # 2. Se não existir, avisa a API que uma nova estação acabou de ser ligada no mundo
-    print("⚠️ Primeiro boot! Registrando nova estação automaticamente na API Yacutan...")
-    payload_nova_estacao = {
-        "name": f"Estação Simulador {random.randint(100, 999)}",
-        "latitude": -23.55052,
-        "longitude": -46.633309
-    }
+    # 2. Se não existir, gera e salva localmente (igual o ESP32 real)
+    print("⚠️ Primeiro boot! Sorteando UUID Logico...")
+    station_id = str(uuid.uuid4())
     
-    try:
-        resposta = requests.post(API_URL, json=payload_nova_estacao)
+    # 3. Salva no textinho (Para o ESP32 real, seria salvo na memória EEPROM)
+    with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+        f.write(station_id)
         
-        if resposta.status_code in (200, 201):
-            dados = resposta.json()
-            station_id = dados["id"]
-            
-            # 3. Salva no textinho (Para o ESP32 real, seria salvo na memória EEPROM)
-            with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
-                f.write(str(station_id))
-                
-            print(f"🎉 Registrado com sucesso! Novo UUID: {station_id}")
-            return station_id
-        else:
-            print("❌ Erro ao registrar estação na API! Status:", resposta.status_code)
-            exit()
-    except Exception as e:
-        print("❌ Erro ao conectar na API! Servidor Uvicorn está online?", e)
-        exit()
+    print(f"🎉 Identidade (UUID) da estação gravada na ROM: {station_id}")
+    return station_id
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -295,13 +276,13 @@ def main():
                 print("[ERRO] MQTT Negou o pacote.")
             
             # Fica em estado vegetativo aguardando próximo pulso
-            time.sleep(5)
+            time.sleep(10)
             
     except KeyboardInterrupt:
         print("\n🛑 Simulação finalizada pelo usuário.")
-    finally:
         client.loop_stop()
         client.disconnect()
+        os._exit(0) # Força a finalização instantânea para evitar traceback de threads
 
 if __name__ == "__main__":
     main()
