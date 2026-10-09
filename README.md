@@ -12,9 +12,11 @@ Um simulador virtual em Python focado em emular o comportamento de um microcontr
   3. ❄️ **Frio Intenso:** Temperaturas baixas, clima bem mais seco.
   4. 🌡️ **Quente Esfriando:** Inicia no escaldante 35°C e despenca gradualmente para acompanhar quedas bruscas de temperatura.
 - **Limitadores de Realidade:** A física do jogo foi programada. Você não terá cenários bizarros que dariam problema nos gráficos (como umidade < 0% ou luz > 100%).
-- **Digital Twin Realista (Segurança e Geolocalização):** 
-  - 🔐 Simula com perfeição as assinaturas HMAC-SHA256 usadas no Firmware C++ em produção para bloquear ataques hackers.
-  - 📍 Geolocalização dinâmica! Na inicialização, captura os BSSIDs do próprio Windows nativamente para triangular 100% via Wi-Fi pela Google Geolocation API do backend, replicando exatamente o Hardware ESP32 operando num terreno externo.
+- **Digital Twin Realista (Gêmeo Fiel ao C++ Bare-Metal):** 
+  - 🔐 **Segurança e Anti-Replay:** Simula de forma cravada as assinaturas **HMAC-SHA256**. O Nonce embutido foi convertido de floats sujeitos a drift para um `Timestamp Epoch NMS` rigoroso (`time_ns()`), bloqueando Replay Attacks na API com perfeição C.
+  - 📍 **Geolocalização Implacável (AES-GCM):** Esqueça a leitura burra do Windows (`netsh`). O simulador infiltra nativamente pelo Kernel no driver de rádio via `pywifi` alcançando granularidade absoluta logarítmica de perdas (dBm bruto).
+  - 📉 **Arquitetura de Limpeza GDOP:** Incorpora algoritmos vitais de *Deduplicação Espacial* rodando Bitmasks orientadas na cauda e na **OUI** do MAC Address. Funde APs Virtuais emitidos por ISPs ou Roteadores Corporativos *(ex: as redes eduroam 2.4/5GHz do mesmo domo)*.
+  - 📐 **Min-Heap $O(N \log K)$:** O mesmo algoritmo alocado estaticamente por *Insertion-Shift* no Hardware FreeRTOS é emulado aqui antes de truncar as Top-10 antenas puras.
 
 ## 🛠️ Como Instalar e Rodar
 
@@ -29,29 +31,39 @@ Um simulador virtual em Python focado em emular o comportamento de um microcontr
    pip install -r requirements.txt
    ```
 
-3. **Rodando a Estação Virtual:**
+4. **Rodando a Estação Virtual:**
    ```bash
    python simulator.py
    ```
 
-## 📡 Estrutura de Comunicação (Payload)
+## 📡 Estrutura de Comunicação (As 2 Vias Seguras)
 
-Quando o simulador publicar a mensagem no tópico, ele usa EXATAMENTE o mesmo JSON requirido pela API e idêntico ao gerado em C++ pelo ESP32. Exemplo do que trafega na rede (a rede Wi-Fi é enviada apenas no 1º ping da estação para geolocalização):
+Para imitar a blindagem nativa do Yacutan, o ESP32 divide sua comunicação em dois caminhos. O simulador os replica na íntegra.
 
+**1. Tópico de Coordenadas Wi-Fi Topográficas** (`estacao/{UUID}/localizacao`):
+Apenas na ignição de boot, para evitar rastreios aéreos por terceiros, os BSSIDs viajam encriptados em `AES-256-GCM`:
 ```json
 {
     "station_id": "efb9a3b2-82b7-48af-9a22-925b2bfb96d1",
-    "temperatura": 22.4,
+    "iv": "kkg8NZmw7CdAbDoj",
+    "tag": "2x1weHJLwpIrx7/fq9R3nA==",
+    "ciphertext": "mpUDVTCVZ1V65ccUG93QV28mfojmwJ7RUDS...[blob de Criptografia Base64]"
+}
+```
+
+**2. Tópico de Clima Público Assinado** (`estacao/{UUID}/dados`):
+Trafega leve a cada loop. Não é criptografado para poupar a CPU da embarcada, mas leva `HMAC-SHA256` acoplado contra injeções.
+```json
+{
+    "station_id": "efb9a3b2-82b7-48af-9a22-925b2bfb96d1",
+    "mac": "50:BB:B5:9C:A3:3C",
+    "temperatura": 22,
     "umidade": 88,
     "luz_pct": 28,
     "pressao": 1011,
     "gas": 0,
     "chuva_mm": 12,
     "nonce": 1789677090850,
-    "redes_wifi": [
-        {"macAddress": "00:14:22:01:23:45", "signalStrength": -65},
-        {"macAddress": "66:77:88:99:aa:bb", "signalStrength": -70}
-    ],
     "signature": "6b1c9ea804c0771e7a5fb043090ec2dd465607019bf..."
 }
 ```
