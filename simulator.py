@@ -4,6 +4,7 @@ import subprocess
 import random
 import os
 import hmac
+import pywifi
 import hashlib
 import base64
 import uuid
@@ -46,37 +47,84 @@ if not SECRET_KEY:
     exit(1)
 
 def scan_windows_wifi():
-    """ Escaneia BSSIDs (MACs) e Sinal do Windows. """
+    """ Escaneia BSSIDs (MACs) e Sinal real dBm via Kernel do SO (pywifi). """
     redes = []
+    wifi = pywifi.PyWiFi()
     try:
-        # Pega do Windows (Inglês ou Português local)
-        output = subprocess.check_output("netsh wlan show networks mode=bssid", shell=True, text=True, errors="replace")
-    except Exception:
+        iface = wifi.interfaces()[0]
+    except IndexError:
+        print("❌ ERRO: Nenhuma placa Wi-Fi detectada pelo pywifi!")
         return []
+        
+    print("🔎 Iniciando varredura nativa do rádio Wi-Fi...")
+    iface.scan()
+    import time
+    time.sleep(4) # Pausa obrigatória para o hardware físico varrer os canais
     
-    current_bssid = None
-    for line in output.split('\n'):
-        line = line.strip()
-        if "BSSID" in line:
-            parts = line.split(":", 1)
-            if len(parts) > 1:
-                current_bssid = parts[1].strip()
-        elif "Sinal" in line or "Signal" in line:
-            parts = line.split(":", 1)
-            if len(parts) > 1:
-                sinal_str = parts[1].strip().replace("%", "")
-                try:
-                    sinal_pct = int(sinal_str)
-                    sinal_dbm = (sinal_pct // 2) - 100
-                    if current_bssid:
-                        redes.append({
-                            "macAddress": current_bssid,
-                            "signalStrength": sinal_dbm
-                        })
-                        current_bssid = None
-                except ValueError:
-                    pass
-    return redes
+    scan_results = iface.scan_results()
+    
+    for net in scan_results:
+        redes.append({
+            "macAddress": net.bssid.upper().replace("-", ":").rstrip(":"),
+            "signalStrength": net.signal # Já vem em dBm puro negativo absoluto
+        })
+
+    # === Protótipo: Filtro Espacial Robusto (Ouro/C++) ===
+    # Prefixo de hardware puro + Bitmask XOR (Enterprise/Cisco/Aruba) + Proximidade Física do Sinal
+    redes_filtradas = []
+    
+    for r in redes:
+        mac_norm = r["macAddress"]
+        if len(mac_norm) < 17:
+            continue
+            
+        rssi = r["signalStrength"]
+        r["macAddress"] = mac_norm
+        m1 = [int(x, 16) for x in mac_norm.split(':')]
+        
+        is_clone_virtual = False
+        for existente in redes_filtradas:
+            m2 = [int(x, 16) for x in existente["macAddress"].split(':')]
+            
+            # Regra A: ISP/Residencial Comum (Variam apenas o final do MAC - 5 primeiros octetos batem)
+            regra_residencial = (existente["macAddress"][:14] == mac_norm[:14])
+            
+            # Regra B: Enterprise APs (Cisco/Aruba)
+            # OUI (oct 1, 2) igual E Cauda (oct 4, 5) igual
+            # Primeiro octeto ignora o bit U/L (0x02) com a máscara 0xFD
+            regra_enterprise = (
+                (m1[0] & 0xFD) == (m2[0] & 0xFD) and
+                m1[1] == m2[1] and m1[2] == m2[2] and
+                m1[4] == m2[4] and m1[5] == m2[5]
+            )
+            
+            # A identidade do hardware já está confirmada pelo bitmask da placa de rede.
+            # O RSSI não dita identidade, ele varia intensamente entre bandas 2.4G e 5G do mesmo aparelho por física de paredes.
+            if regra_residencial or regra_enterprise:
+                is_clone_virtual = True
+                # Funde a rede, isolando a variação e mantendo apenas a leitura física mais nítida
+                if rssi > existente["signalStrength"]:
+                    existente["macAddress"] = r["macAddress"]
+                    existente["signalStrength"] = rssi
+                break
+                
+        if not is_clone_virtual:
+            redes_filtradas.append(r)
+            
+    # Implementação via Min-Heap O(N log K) nativo do Python (heapq)
+    import heapq
+    
+    # O nlargest constrói internamente um Min-Heap limitador do Top-K, 
+    # rodando na matemática teórica O(N log K) como você arquitetou
+    top_10 = heapq.nlargest(10, redes_filtradas, key=lambda x: x["signalStrength"])
+    
+    print(f"📊 [DEBUG: RF] Redes brutas captadas (Com Gêmeos): {len(redes)}")
+    print(f"📊 [DEBUG: RF] Redes únicas pós-filtro (Sem Gêmeos): {len(redes_filtradas)}")
+    print(f"📊 [DEBUG: RF] Aplicando Top 10 RSSI via Min-Heap: enviando {len(top_10)} roteadores.")
+    for i, r in enumerate(top_10, 1):
+        print(f"   📡 [{i}] MAC: {r['macAddress']} | RSSI: {r['signalStrength']} dBm")
+        
+    return top_10
 
 def provisionar_estacao():
     # 1. Verifica se já temos o UUID salvo localmente
@@ -225,7 +273,7 @@ def main():
             
             # --- Adicionado: Escaneia o Wi-Fi Real do PC Nativamente apenas 1 vez ---
             if loop_counter == 1:
-                print("\n🔎 Escaneando redes locais para Triangulacao Segura...")
+                print("\n🔎 Capturando Espectro Eletromagnético (Triangulacao Segura via PyWiFi)...")
                 redes = scan_windows_wifi()
                 if redes:
                     doc_loc = {
@@ -251,8 +299,9 @@ def main():
                     else:
                         print("[ERRO] MQTT Negou o pacote de geolocalizacao.")
             
-            # --- Adicionado: Nonce e Assinatura HMAC (Espelha o ESP32) ---
-            nonce = int(time.time() * 1000)
+            # --- Adicionado: Nonce e Assinatura HMAC ---
+            # Mimica a extração de precisão bruta do gettimeofday no ESP (Sem drift IEEE-754)
+            nonce = time.time_ns() // 1_000_000
             payload["nonce"] = nonce
             
             # A string-base pura do clima (agora desvinculada do Wi-Fi)
@@ -280,9 +329,9 @@ def main():
             
     except KeyboardInterrupt:
         print("\n🛑 Simulação finalizada pelo usuário.")
-        client.loop_stop()
-        client.disconnect()
-        os._exit(0) # Força a finalização instantânea para evitar traceback de threads
+        # os._exit força o Kernel a matar o Python na hora, ignorando Thread Joins chatos
+        import os
+        os._exit(0)
 
 if __name__ == "__main__":
     main()
