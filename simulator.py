@@ -74,6 +74,9 @@ def scan_windows_wifi():
     redes_filtradas = []
     
     for r in redes:
+        if len(redes_filtradas) >= 64:
+            break
+            
         mac_norm = r["macAddress"]
         if len(mac_norm) < 17:
             continue
