@@ -12,16 +12,16 @@ $$X_{t+1} = \text{ clamp}\big(X_t + \Delta X_t, \, X_{\min}, \, X_{\max}\big)$$
 
 Onde o estado no instante $t+1$ depende diretamente do estado anterior $X_t$ somado a uma perturbação controlada $\Delta X_t$ específica de cada perfil climático:
 
-| Modo no Menu | Estado Inicial ($T_0, RH_0, L_0, C_0$) | Equações de Transição por Ciclo ($\Delta t = 10\text{s}$) | Fenômeno Meteorológico Emulado |
+| Modo no Menu | Estado Inicial (T₀, RH₀, L₀, C₀) | Equações de Transição por Ciclo (Δt = 10s) | Fenômeno Meteorológico Emulado |
 | :--- | :--- | :--- | :--- |
-| **1. ☀️ Estável e Agradável** | $T = 25.0^\circ\text{C}$<br/>$RH = 60\%$<br/>$L = 80\%$, $C = 0\text{mm}$ | $\Delta T \sim \mathcal{U}(-0.5, +0.5)$<br/>$\Delta RH \sim \mathcal{U}_{\mathbb{Z}}(-2, +2)$<br/>$\Delta L \sim \mathcal{U}_{\mathbb{Z}}(-3, +3)$ | Dia típico de céu claro com micro-oscilações térmicas naturais em torno do equilíbrio. |
-| **2. 🌧️ Chovendo** | $T = 22.0^\circ\text{C}$<br/>$RH = 90\%$<br/>$L = 30\%$, $C = 5.0\text{mm}$ | $\Delta T \sim \mathcal{U}(-0.3, +0.1)$ *(deriva negativa)*<br/>$\Delta RH \sim \mathcal{U}_{\mathbb{Z}}(-1, +3)$ *(saturação)*<br/>$\Delta L \sim \mathcal{U}_{\mathbb{Z}}(-5, 0)$ *(escurecimento)*<br/>$\Delta C \sim \mathcal{U}(+1.0, +5.5\text{mm})$ *(acumulativo)* | Passagem de tempestade: a cobertura de nuvens reduz a luz a zero, a umidade trava perto de $100\%$ e o pluviômetro acumula lâmina d'água. |
-| **3. ❄️ Frio Intenso** | $T = 12.0^\circ\text{C}$<br/>$RH = 45\%$<br/>$L = 50\%$, $C = 0\text{mm}$ | $\Delta T \sim \mathcal{U}(-0.2, +0.2)$<br/>$\Delta RH \sim \mathcal{U}_{\mathbb{Z}}(-1, +1)$ | Massa de ar polar seca e estável (testa o limiar $< 26.7^\circ\text{C}$ onde a Regressão de Rothfusz iguala Sensação Térmica à Temperatura real). |
-| **4. 🌡️ Quente Esfriando** | $T = 35.0^\circ\text{C}$<br/>$RH = 40\%$<br/>$L = 90\%$, $C = 0\text{mm}$ | Se $T > 18^\circ\text{C}: \Delta T \sim -\mathcal{U}(0.5, 1.5)$<br/>$\Delta RH \sim \mathcal{U}_{\mathbb{Z}}(+1, +4)$<br/>$\Delta L \sim -\mathcal{U}_{\mathbb{Z}}(1, 3)$ | Entrada brusca de frente fria após tarde escaldante: testa a transição do *Heat Index* elevado para queda térmica com subida rápida do Ponto de Orvalho. |
+| **1. ☀️ Estável e Agradável** | • T = 25.0 °C<br>• RH = 60%<br>• L = 80%, C = 0 mm | • ΔT ~ U(-0.5, +0.5)<br>• ΔRH ~ U_int(-2, +2)<br>• ΔL ~ U_int(-3, +3) | Dia típico de céu claro com micro-oscilações térmicas naturais em torno do equilíbrio. |
+| **2. 🌧️ Chovendo** | • T = 22.0 °C<br>• RH = 90%<br>• L = 30%, C = 5.0 mm | • ΔT ~ U(-0.3, +0.1) *(deriva negativa)*<br>• ΔRH ~ U_int(-1, +3) *(saturação)*<br>• ΔL ~ U_int(-5, 0) *(escurecimento)*<br>• ΔC ~ U(+1.0, +5.5 mm) *(acumulativo)* | Passagem de tempestade: a cobertura de nuvens reduz a luz a zero, a umidade trava perto de 100% e o pluviômetro acumula lâmina d'água. |
+| **3. ❄️ Frio Intenso** | • T = 12.0 °C<br>• RH = 45%<br>• L = 50%, C = 0 mm | • ΔT ~ U(-0.2, +0.2)<br>• ΔRH ~ U_int(-1, +1) | Massa de ar polar seca e estável (testa o limiar < 26.7 °C onde a Regressão de Rothfusz iguala Sensação Térmica à Temperatura real). |
+| **4. 🌡️ Quente Esfriando** | • T = 35.0 °C<br>• RH = 40%<br>• L = 90%, C = 0 mm | • Se T > 18 °C: ΔT ~ -U(0.5, 1.5)<br>• ΔRH ~ U_int(+1, +4)<br>• ΔL ~ -U_int(1, 3) | Entrada brusca de frente fria após tarde escaldante: testa a transição do *Heat Index* elevado para queda térmica com subida rápida do Ponto de Orvalho. |
 
 * **Dinâmica Comum de Pressão e Gases (Linhas 258–263)**:
-  * **Pressão Barométrica (`pressao`)**: Oscila continuamente com $\Delta P \sim \mathcal{U}_{\mathbb{Z}}(-2, +2)\text{ hPa}$ em torno de `1013 hPa`.
-  * **Sensor MQ-135 (`gas`)**: Opera com distribuição discreta `random.choice([0, 0, 0, random.randint(10, 50)])` ($75\%$ de chance de ar limpo `0` e $25\%$ de chance de detectar traços voláteis entre `10` e `50 Ω`).
+  * **Pressão Barométrica (`pressao`)**: Oscila continuamente com ΔP ~ U_int(-2, +2) hPa em torno de 1013 hPa.
+  * **Sensor MQ-135 (`gas`)**: Opera com distribuição discreta `random.choice([0, 0, 0, random.randint(10, 50)])` (75% de chance de ar limpo `0` e 25% de chance de detectar traços voláteis entre `10` e `50 Ω`).
 
 ---
 
