@@ -98,7 +98,8 @@ def scan_windows_wifi():
             regra_enterprise = (
                 (m1[0] & 0xFD) == (m2[0] & 0xFD) and
                 m1[1] == m2[1] and m1[2] == m2[2] and
-                m1[4] == m2[4] and m1[5] == m2[5]
+                m1[3] == m2[3] and m1[4] == m2[4] and
+                m1[5] == m2[5]
             )
             
             # A identidade do hardware já está confirmada pelo bitmask da placa de rede.
