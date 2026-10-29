@@ -98,7 +98,7 @@ Disparado continuamente a cada `10 segundos` com assinatura `HMAC-SHA256`:
 }
 ```
 
-> 💡 **Hard Reset de Identidade**: Para simular a conexão de uma placa ESP32 novinha recém-saída da fábrica, basta apagar o arquivo `estacao_config.txt`. Na próxima execução, o `simulator.py` sorteará um novo `UUIDv4`.
+> 💡 **Gestão & Múltiplas Estações**: Ao iniciar o `simulator.py`, você pode escolher interativamente entre reaproveitar a identidade atual, sortear um novo `UUIDv4` para simular uma nova estação física ou digitar um UUID específico. Também é possível rodar instâncias simultâneas definindo a variável `STATION_CONFIG_FILE="estacao_2.txt"` no ambiente.
 
 ---
 

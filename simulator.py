@@ -46,6 +46,7 @@ PORT = 1883
 
 # Permite rodar várias estações simuladas: cada uma com seu próprio arquivo de UUID.
 ARQUIVO_CONFIG = os.getenv("STATION_CONFIG_FILE", "estacao_config.txt")
+ARQUIVO_ESTACOES = os.getenv("STATIONS_FILE", "estacoes.json")
 SECRET_KEY = os.getenv("HARDWARE_SECRET_TOKEN") # Chave p/ assinatura HMAC
 
 if not SECRET_KEY:
@@ -144,24 +145,109 @@ def scan_windows_wifi():
         
     return top_10
 
-def provisionar_estacao():
-    # 1. Verifica se já temos o UUID salvo localmente
-    if os.path.exists(ARQUIVO_CONFIG):
-        with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
-            station_id = f.read().strip()
-            print(f"✅ Estação já registrada! Usando UUID recuperado: {station_id}")
-            return station_id
+def carregar_estacoes():
+    estacoes = []
+    if os.path.exists(ARQUIVO_ESTACOES):
+        try:
+            with open(ARQUIVO_ESTACOES, "r", encoding="utf-8") as f:
+                estacoes = json.load(f)
+        except Exception:
+            estacoes = []
             
-    # 2. Se não existir, gera e salva localmente (igual o ESP32 real)
-    print("⚠️ Primeiro boot! Sorteando UUID Logico...")
-    station_id = str(uuid.uuid4())
+    # Se estacoes.json ainda não existia ou estava vazio, importa o estacao_config.txt existente
+    if not estacoes and os.path.exists(ARQUIVO_CONFIG):
+        with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
+            uid = f.read().strip()
+            if uid:
+                estacoes.append({"id": 1, "nome": "Estação 1", "uuid": uid})
+                salvar_estacoes(estacoes)
+                
+    return estacoes
+
+def salvar_estacoes(estacoes):
+    with open(ARQUIVO_ESTACOES, "w", encoding="utf-8") as f:
+        json.dump(estacoes, f, indent=2, ensure_ascii=False)
+
+def provisionar_estacao():
+    estacoes = carregar_estacoes()
     
-    # 3. Salva no textinho (Para o ESP32 real, seria salvo na memória EEPROM)
-    with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
-        f.write(station_id)
+    print("\n" + "="*50)
+    print("🛰️  GERENCIADOR DE ESTAÇÕES VIRTUAIS (MULTI-ESTAÇÃO)")
+    print("="*50)
+    
+    if estacoes:
+        print("Estações cadastradas:")
+        for est in estacoes:
+            print(f" [{est['id']}] 🛰️  {est['nome']} -> UUID: {est['uuid']}")
+        print("-" * 50)
+        proximo_id = max(e["id"] for e in estacoes) + 1
+        print(f" [+] 🆕 Criar nova estação (Estação {proximo_id})")
+        print(" [M] ✍️  Digitar UUID manualmente")
         
-    print(f"🎉 Identidade (UUID) da estação gravada na ROM: {station_id}")
-    return station_id
+        while True:
+            opcao = input(f"\n➡️  Selecione a estação (1-{len(estacoes)}), '+' para nova ou 'M' [Padrão: 1]: ").strip()
+            if not opcao:
+                opcao = "1"
+            
+            # Verifica se digitou o número de uma estação existente
+            if opcao.isdigit():
+                num = int(opcao)
+                est_selecionada = next((e for e in estacoes if e["id"] == num), None)
+                if est_selecionada:
+                    # Atualiza o arquivo padrão de config para compatibilidade
+                    with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+                        f.write(est_selecionada["uuid"])
+                    print(f"✅ Conectando como {est_selecionada['nome']} [UUID: {est_selecionada['uuid']}]")
+                    return est_selecionada["uuid"]
+                elif num == proximo_id:
+                    opcao = "+"
+                else:
+                    print(f"❌ Estação {num} não encontrada. Escolha entre 1 e {len(estacoes)} ou '+' para criar nova.")
+                    continue
+                    
+            if opcao in ['+', 'novo', 'nova', 'n', 'N']:
+                novo_uuid = str(uuid.uuid4())
+                nova_estacao = {
+                    "id": proximo_id,
+                    "nome": f"Estação {proximo_id}",
+                    "uuid": novo_uuid
+                }
+                estacoes.append(nova_estacao)
+                salvar_estacoes(estacoes)
+                with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+                    f.write(novo_uuid)
+                print(f"🎉 Criada com sucesso: Estação {proximo_id}! UUID: {novo_uuid}")
+                return novo_uuid
+                
+            if opcao.upper() == 'M':
+                custom_id = input("\n➡️  Digite o UUID da estação: ").strip()
+                while not custom_id:
+                    custom_id = input("➡️  UUID não pode ser vazio. Digite o UUID: ").strip()
+                novo_id = max((e["id"] for e in estacoes), default=0) + 1
+                nome_custom = input(f"🏷️  Nome/Apelido da estação [Padrão: Estação {novo_id}]: ").strip()
+                if not nome_custom:
+                    nome_custom = f"Estação {novo_id}"
+                nova_estacao = {
+                    "id": novo_id,
+                    "nome": nome_custom,
+                    "uuid": custom_id
+                }
+                estacoes.append(nova_estacao)
+                salvar_estacoes(estacoes)
+                with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+                    f.write(custom_id)
+                print(f"💾 {nome_custom} salva com sucesso! UUID: {custom_id}")
+                return custom_id
+    else:
+        # Primeiro boot absoluto sem nenhuma estação existente
+        print("⚠️ Nenhuma estação cadastrada! Criando Estação 1 inicial...")
+        novo_uuid = str(uuid.uuid4())
+        estacoes = [{"id": 1, "nome": "Estação 1", "uuid": novo_uuid}]
+        salvar_estacoes(estacoes)
+        with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+            f.write(novo_uuid)
+        print(f"🎉 Estação 1 criada na ROM: {novo_uuid}")
+        return novo_uuid
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -186,11 +272,12 @@ def exibir_menu():
     return escolha
 
 def main():
-    escolha = exibir_menu()
-    
-    # 🌟 Pegando o UUID automaticamente! 
+    # 🌟 Seleção e provisionamento da identidade da estação
     station_id = provisionar_estacao()
     mac_address = get_mac_address()
+    
+    escolha = exibir_menu()
+    
     TOPIC_DADOS = f"estacao/{station_id}/dados"
     TOPIC_LOC = f"estacao/{station_id}/localizacao"
     

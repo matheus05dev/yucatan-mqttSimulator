@@ -9,3 +9,4 @@ __pycache__/
 
 # Arquivos Gerados Localmente pelo Simulador
 estacao_config.txt
+estacoes.json
