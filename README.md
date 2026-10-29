@@ -98,7 +98,7 @@ Disparado continuamente a cada `10 segundos` com assinatura `HMAC-SHA256`:
 }
 ```
 
-> 💡 **Gestão & Múltiplas Estações**: Ao iniciar o `simulator.py`, você pode escolher interativamente entre reaproveitar a identidade atual, sortear um novo `UUIDv4` para simular uma nova estação física ou digitar um UUID específico. Também é possível rodar instâncias simultâneas definindo a variável `STATION_CONFIG_FILE="estacao_2.txt"` no ambiente.
+> 💡 **Gestão Multi-Estação & Modo Enxame**: Ao iniciar o `simulator.py`, você pode escolher uma estação individual ou ativar o **Modo Enxame (`[T]`)** para disparar todas as estações cadastradas em `estacoes.json` simultaneamente no mesmo loop. Cada estação do enxame possui seu próprio `UUID`, MAC virtual derivado (`52:XX:...`) e física de microclima independente com assinaturas `HMAC-SHA256` e triangulação `AES-256-GCM` individuais!
 
 ---
 

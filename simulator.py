@@ -145,6 +145,11 @@ def scan_windows_wifi():
         
     return top_10
 
+def gerar_mac_virtual(station_uuid: str) -> str:
+    """Gera um MAC virtual único (Locally Administered Unicast 52:XX:..) baseado no UUID."""
+    h = hashlib.md5(station_uuid.encode('utf-8')).hexdigest()
+    return f"52:{h[0:2]}:{h[2:4]}:{h[4:6]}:{h[6:8]}:{h[8:10]}".upper()
+
 def carregar_estacoes():
     estacoes = []
     if os.path.exists(ARQUIVO_ESTACOES):
@@ -181,13 +186,19 @@ def provisionar_estacao():
             print(f" [{est['id']}] 🛰️  {est['nome']} -> UUID: {est['uuid']}")
         print("-" * 50)
         proximo_id = max(e["id"] for e in estacoes) + 1
+        print(f" [T] 🚀 DISPARAR TODAS AS ESTAÇÕES SIMULTANEAMENTE (Modo Enxame - {len(estacoes)} estações)")
         print(f" [+] 🆕 Criar nova estação (Estação {proximo_id})")
         print(" [M] ✍️  Digitar UUID manualmente")
         
         while True:
-            opcao = input(f"\n➡️  Selecione a estação (1-{len(estacoes)}), '+' para nova ou 'M' [Padrão: 1]: ").strip()
+            opcao = input(f"\n➡️  Selecione a estação (1-{len(estacoes)}), 'T' para TODAS, '+' ou 'M' [Padrão: 1]: ").strip()
             if not opcao:
                 opcao = "1"
+            
+            # Opção Modo Enxame: Disparar todas ao mesmo tempo
+            if opcao.upper() in ['T', 'TODAS', 'ALL', 'ENXAME', 'SWARM']:
+                print(f"\n🚀 [MODO ENXAME ATIVADO] Disparando TODAS as {len(estacoes)} estações simultaneamente!")
+                return estacoes, True
             
             # Verifica se digitou o número de uma estação existente
             if opcao.isdigit():
@@ -198,11 +209,11 @@ def provisionar_estacao():
                     with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
                         f.write(est_selecionada["uuid"])
                     print(f"✅ Conectando como {est_selecionada['nome']} [UUID: {est_selecionada['uuid']}]")
-                    return est_selecionada["uuid"]
+                    return [est_selecionada], False
                 elif num == proximo_id:
                     opcao = "+"
                 else:
-                    print(f"❌ Estação {num} não encontrada. Escolha entre 1 e {len(estacoes)} ou '+' para criar nova.")
+                    print(f"❌ Estação {num} não encontrada. Escolha entre 1 e {len(estacoes)}, 'T' para todas ou '+' para nova.")
                     continue
                     
             if opcao in ['+', 'novo', 'nova', 'n', 'N']:
@@ -217,7 +228,7 @@ def provisionar_estacao():
                 with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
                     f.write(novo_uuid)
                 print(f"🎉 Criada com sucesso: Estação {proximo_id}! UUID: {novo_uuid}")
-                return novo_uuid
+                return [nova_estacao], False
                 
             if opcao.upper() == 'M':
                 custom_id = input("\n➡️  Digite o UUID da estação: ").strip()
@@ -237,7 +248,7 @@ def provisionar_estacao():
                 with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
                     f.write(custom_id)
                 print(f"💾 {nome_custom} salva com sucesso! UUID: {custom_id}")
-                return custom_id
+                return [nova_estacao], False
     else:
         # Primeiro boot absoluto sem nenhuma estação existente
         print("⚠️ Nenhuma estação cadastrada! Criando Estação 1 inicial...")
@@ -247,7 +258,7 @@ def provisionar_estacao():
         with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
             f.write(novo_uuid)
         print(f"🎉 Estação 1 criada na ROM: {novo_uuid}")
-        return novo_uuid
+        return [estacoes[0]], False
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -271,40 +282,100 @@ def exibir_menu():
         escolha = input("\n➡️  Digite o número da sua escolha (1-4): ").strip()
     return escolha
 
+def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
+    """Gera estado inicial com micro-variações por estação no enxame."""
+    var_temp = (id_offset % 5) * 0.4
+    var_umi = (id_offset % 4) * 2
+    gas_base = 20 + (id_offset % 4) * 5 # Leitura base realista de VOC/CO2 em ppm (MQ-135)
+    
+    if escolha == '2':
+        return {
+            "temperatura": 22.0 - var_temp,
+            "umidade": min(100, 90 + var_umi),
+            "luz_pct": 30,
+            "pressao": 1010 + (id_offset % 3),
+            "gas": gas_base,
+            "chuva_mm": 5.0 + (id_offset * 1.5)
+        }
+    elif escolha == '3':
+        return {
+            "temperatura": 12.0 + var_temp,
+            "umidade": 45 + var_umi,
+            "luz_pct": 50,
+            "pressao": 1012,
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '4':
+        return {
+            "temperatura": 35.0 - var_temp,
+            "umidade": 40 + var_umi,
+            "luz_pct": 90,
+            "pressao": 1013,
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+    else: # Estável
+        return {
+            "temperatura": 25.0 + var_temp,
+            "umidade": 60 + var_umi,
+            "luz_pct": 80,
+            "pressao": 1013 + (id_offset % 3),
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+
+def atualizar_estado(state: dict, escolha: str):
+    """Atualiza a física estocástica de uma estação."""
+    if escolha == '1': # Estável
+        state["temperatura"] += random.uniform(-0.5, 0.5)
+        state["umidade"] += random.randint(-2, 2)
+        state["luz_pct"] += random.randint(-3, 3)
+    elif escolha == '2': # Chovendo
+        state["temperatura"] += random.uniform(-0.3, 0.1)
+        state["umidade"] += random.randint(-1, 3)
+        state["luz_pct"] += random.randint(-5, 0)
+        state["chuva_mm"] += random.uniform(1.0, 5.5)
+    elif escolha == '3': # Frio
+        state["temperatura"] += random.uniform(-0.2, 0.2)
+        state["umidade"] += random.randint(-1, 1)
+    elif escolha == '4': # Quente esfriando
+        if state["temperatura"] > 18.0:
+            state["temperatura"] -= random.uniform(0.5, 1.5)
+        state["umidade"] += random.randint(1, 4)
+        state["luz_pct"] -= random.randint(1, 3)
+
+    # Limitadores físicos (Clamping)
+    state["temperatura"] = max(-10.0, min(50.0, state["temperatura"]))
+    state["umidade"] = max(0, min(100, state["umidade"]))
+    state["luz_pct"] = max(0, min(100, state["luz_pct"]))
+    state["chuva_mm"] = min(state["chuva_mm"], 450.0)
+    
+    # Pressão varia de forma contínua em torno de 1013 hPa
+    state["pressao"] += random.randint(-2, 2)
+    state["pressao"] = max(900, min(1100, state["pressao"]))
+    
+    # Gás varia continuamente (ppm analógico de VOC/fumaça)
+    state["gas"] += random.randint(-1, 2)
+    state["gas"] = max(5, min(400, state["gas"]))
+
 def main():
-    # 🌟 Seleção e provisionamento da identidade da estação
-    station_id = provisionar_estacao()
-    mac_address = get_mac_address()
+    # 🌟 Seleção e provisionamento (estação única ou enxame completo)
+    estacoes_ativas, is_swarm = provisionar_estacao()
+    mac_real = get_mac_address()
     
     escolha = exibir_menu()
     
-    TOPIC_DADOS = f"estacao/{station_id}/dados"
-    TOPIC_LOC = f"estacao/{station_id}/localizacao"
-    
-    # Estado inicial base
-    state = {
-        "temperatura": 25.0,
-        "umidade": 60,
-        "luz_pct": 80,
-        "pressao": 1013,
-        "gas": 0,
-        "chuva_mm": 0.0
-    }
-    
-    # Ajustar estado inicial de acordo com a escolha
-    if escolha == '2':
-        state["temperatura"] = 22.0
-        state["umidade"] = 90
-        state["luz_pct"] = 30
-        state["chuva_mm"] = 5.0
-    elif escolha == '3':
-        state["temperatura"] = 12.0
-        state["umidade"] = 45
-        state["luz_pct"] = 50
-    elif escolha == '4':
-        state["temperatura"] = 35.0
-        state["umidade"] = 40
-        state["luz_pct"] = 90
+    # Prepara estruturas independentes para cada estação ativa
+    for i, est in enumerate(estacoes_ativas):
+        if not is_swarm and est["id"] == 1:
+            est["mac"] = mac_real
+        else:
+            est["mac"] = gerar_mac_virtual(est["uuid"])
+            
+        est["state"] = criar_estado_inicial(escolha, id_offset=i)
+        est["topic_dados"] = f"estacao/{est['uuid']}/dados"
+        est["topic_loc"] = f"estacao/{est['uuid']}/localizacao"
 
     # Inicializa o cliente MQTT
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -323,120 +394,111 @@ def main():
 
     try:
         modos = {'1': 'Estável', '2': 'Chuvoso', '3': 'Frio', '4': 'Esfriando'}
-        print(f"\n📡 Iniciando simulação da estação [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
+        if is_swarm:
+            print(f"\n🚀 Iniciando MODO ENXAME com {len(estacoes_ativas)} estações [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
+        else:
+            print(f"\n📡 Iniciando simulação da estação [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
         
         loop_counter = 0
         
         while True:
-            # Lógica de atualização (progressiva) para cada "loop/tick" da estação
             loop_counter += 1
             
-            if escolha == '1': # Estável
-                state["temperatura"] += random.uniform(-0.5, 0.5)
-                state["umidade"] += random.randint(-2, 2)
-                state["luz_pct"] += random.randint(-3, 3)
-                
-            elif escolha == '2': # Chovendo
-                state["temperatura"] += random.uniform(-0.3, 0.1)  # Tende a cair
-                state["umidade"] += random.randint(-1, 3)        # Tende a subir
-                state["luz_pct"] += random.randint(-5, 0)        # Tende a escurecer
-                state["chuva_mm"] += random.uniform(1.0, 5.5)    # Chuva acumulando gradualmente
-                
-            elif escolha == '3': # Frio
-                state["temperatura"] += random.uniform(-0.2, 0.2)
-                state["umidade"] += random.randint(-1, 1)
-                
-            elif escolha == '4': # Quente esfriando
-                if state["temperatura"] > 18.0:
-                    state["temperatura"] -= random.uniform(0.5, 1.5) # Cai consideravelmente a cada ciclo
-                state["umidade"] += random.randint(1, 4)           # Umidade aumenta conforme esfria
-                state["luz_pct"] -= random.randint(1, 3)           # Fica mais escuro
-            
-            # === Limitadores de Segurança Computacionais ===
-            state["temperatura"] = max(-10.0, min(50.0, state["temperatura"]))
-            state["umidade"] = max(0, min(100, state["umidade"]))
-            state["luz_pct"] = max(0, min(100, state["luz_pct"]))
-            # Teto abaixo do limite físico da API (500 mm), senão ela descarta todos os pacotes
-            state["chuva_mm"] = min(state["chuva_mm"], 450.0)
-            
-            # Pressão varia minimamente o tempo todo
-            state["pressao"] += random.randint(-2, 2)
-            state["pressao"] = max(900, min(1100, state["pressao"]))
-            
-            # Gás pode ter variações pontuais aleatórias ou ser 0
-            state["gas"] = random.choice([0, 0, 0, random.randint(10, 50)])
-            
-            # Gerando a string do Payload de envio no JSON requerido
-            payload = {
-                "station_id": station_id,
-                "mac": mac_address,
-                "temperatura": int(state["temperatura"]),
-                "umidade": int(state["umidade"]),
-                "luz_pct": int(state["luz_pct"]),
-                "pressao": int(state["pressao"]),
-                "gas": state["gas"],
-                "chuva_mm": int(state["chuva_mm"]) # Igual ao C++, convertemos pra INT finalizado
-            }
-            
-            # --- Adicionado: Escaneia o Wi-Fi Real do PC Nativamente apenas 1 vez ---
+            # --- 1. Wi-Fi / Geolocalização AES-GCM (Apenas no 1º pulso) ---
             if loop_counter == 1:
                 print("\n🔎 Capturando Espectro Eletromagnético (Triangulacao Segura via PyWiFi)...")
                 redes = scan_windows_wifi()
                 if redes:
-                    doc_loc = {
-                        "station_id": station_id,
-                        "redes_wifi": redes[:10]
-                    }
-                    plain_loc = json.dumps(doc_loc)
-                    b64_iv, b64_tag, b64_cipher = encrypt_aes_gcm(plain_loc, SECRET_KEY)
-                    
-                    doc_out = {
-                        "station_id": station_id,
-                        "iv": b64_iv,
-                        "tag": b64_tag,
-                        "ciphertext": b64_cipher
-                    }
-                    json_payload_loc = json.dumps(doc_out)
-                    
-                    print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND (LOCALIZACAO AES-GCM) ===\n{json_payload_loc}")
-                    
-                    ret_loc = client.publish(TOPIC_LOC, json_payload_loc)
-                    if ret_loc.rc == mqtt.MQTT_ERR_SUCCESS:
-                        print("[OK] Publicado Payload Blindado de Geolocalizacao")
+                    if is_swarm:
+                        print(f"📡 [ENXAME] Publicando Geolocalização Blindada AES-GCM para {len(estacoes_ativas)} estações...")
+                    for est in estacoes_ativas:
+                        if is_swarm:
+                            time.sleep(0.08)
+                            
+                        doc_loc = {
+                            "station_id": est["uuid"],
+                            "redes_wifi": redes[:10]
+                        }
+                        plain_loc = json.dumps(doc_loc)
+                        b64_iv, b64_tag, b64_cipher = encrypt_aes_gcm(plain_loc, SECRET_KEY)
+                        
+                        doc_out = {
+                            "station_id": est["uuid"],
+                            "iv": b64_iv,
+                            "tag": b64_tag,
+                            "ciphertext": b64_cipher
+                        }
+                        json_payload_loc = json.dumps(doc_out)
+                        
+                        if not is_swarm:
+                            print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND (LOCALIZACAO AES-GCM) ===\n{json_payload_loc}")
+                        
+                        ret_loc = client.publish(est["topic_loc"], json_payload_loc)
+                        if ret_loc.rc == mqtt.MQTT_ERR_SUCCESS:
+                            if is_swarm:
+                                print(f"   📡 [OK] {est['nome']} ({est['uuid'][:8]}...) -> Geolocalização publicada")
+                            else:
+                                print("[OK] Publicado Payload Blindado de Geolocalizacao")
+                        else:
+                            print(f"[ERRO] MQTT Negou geolocalização de {est['nome']}.")
+
+            # --- 2. Telemetria Clima Assinada via HMAC-SHA256 ---
+            if is_swarm:
+                ts_agora = int(time.time() * 1000)
+                print(f"\n=== 🚀 PULSO DO ENXAME [Ciclo #{loop_counter} | {len(estacoes_ativas)} Estações Ativas | {ts_agora}] ===")
+
+            for est in estacoes_ativas:
+                # Intervalo de 80ms entre estações:
+                # Garante que cada estação tenha um timestamp/nonce estritamente único em milissegundos
+                # (evitando colisões no set de Replay Attack da API)
+                if is_swarm:
+                    time.sleep(0.08)
+
+                state = est["state"]
+                atualizar_estado(state, escolha)
+                
+                payload = {
+                    "station_id": est["uuid"],
+                    "mac": est["mac"],
+                    "temperatura": int(state["temperatura"]),
+                    "umidade": int(state["umidade"]),
+                    "luz_pct": int(state["luz_pct"]),
+                    "pressao": int(state["pressao"]),
+                    "gas": state["gas"],
+                    "chuva_mm": int(state["chuva_mm"])
+                }
+                
+                # Nonce de alta precisão anti-drift IEEE-754 (gerado individualmente após o sleep)
+                nonce = time.time_ns() // 1_000_000
+                payload["nonce"] = nonce
+                
+                texto_base_mqtt = f"{est['uuid']}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}"
+                signature = hmac.new(
+                    SECRET_KEY.encode(),
+                    texto_base_mqtt.encode(),
+                    hashlib.sha256
+                ).hexdigest()
+                payload["signature"] = signature
+                
+                mensagem_json = json.dumps(payload)
+                
+                if not is_swarm:
+                    print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND ===\n{mensagem_json}")
+                
+                ret_dados = client.publish(est["topic_dados"], mensagem_json)
+                if ret_dados.rc == mqtt.MQTT_ERR_SUCCESS:
+                    if is_swarm:
+                        print(f"   🛰️  [{est['nome']} | {est['uuid'][:8]}...] Temp: {payload['temperatura']:>2}°C | Umid: {payload['umidade']:>2}% | Luz: {payload['luz_pct']:>2}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']:>2}ppm | Chuva: {payload['chuva_mm']:>2}mm -> [OK Publicado]")
                     else:
-                        print("[ERRO] MQTT Negou o pacote de geolocalizacao.")
+                        print(f"[OK] Publicado: Temp: {payload['temperatura']}°C | Umid: {payload['umidade']}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']}ppm | Chuva: {payload['chuva_mm']}mm (HMAC Válido)")
+                else:
+                    print(f"[ERRO] Falha ao publicar telemetria de {est['nome']}.")
             
-            # --- Adicionado: Nonce e Assinatura HMAC ---
-            # Mimica a extração de precisão bruta do gettimeofday no ESP (Sem drift IEEE-754)
-            nonce = time.time_ns() // 1_000_000
-            payload["nonce"] = nonce
-            
-            # A string-base pura do clima (agora desvinculada do Wi-Fi)
-            texto_base_mqtt = f"{station_id}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}"
-            
-            signature = hmac.new(
-                SECRET_KEY.encode(),
-                texto_base_mqtt.encode(),
-                hashlib.sha256
-            ).hexdigest()
-            payload["signature"] = signature
-            
-            mensagem_json = json.dumps(payload)
-            
-            print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND ===\n{mensagem_json}")
-            
-            ret_dados = client.publish(TOPIC_DADOS, mensagem_json)
-            if ret_dados.rc == mqtt.MQTT_ERR_SUCCESS:
-                print("[OK] Publicado Payload Seguro (RNG Nonce + Full HMAC)")
-            else:
-                print("[ERRO] MQTT Negou o pacote.")
-            
-            # Fica em estado vegetativo aguardando próximo pulso
+            # Intervalo entre pulsos de telemetria (10 segundos)
             time.sleep(10)
             
     except KeyboardInterrupt:
         print("\n🛑 Simulação finalizada pelo usuário.")
-        # os._exit força o Kernel a matar o Python na hora, ignorando Thread Joins chatos
         import os
         os._exit(0)
 
