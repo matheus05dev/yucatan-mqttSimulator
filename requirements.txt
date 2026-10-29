@@ -2,3 +2,4 @@ paho-mqtt==2.1.0
 python-dotenv
 requests
 cryptography
+pywifi; sys_platform != "darwin"

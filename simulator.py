@@ -4,7 +4,6 @@ import subprocess
 import random
 import os
 import hmac
-import pywifi
 import hashlib
 import base64
 import uuid
@@ -12,6 +11,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from dotenv import load_dotenv
 
 import paho.mqtt.client as mqtt
+
+# pywifi só funciona em Windows/Linux; no macOS o import falha e a captura de Wi-Fi é pulada.
+try:
+    import pywifi
+except (ImportError, NotImplementedError):
+    pywifi = None
 
 load_dotenv() # Carrega as variáveis do arquivo .env
 
@@ -39,7 +44,8 @@ def encrypt_aes_gcm(payload: str, secret_key: str):
 BROKER = "localhost" # Modifique se o broker não estiver rodando na sua máquina
 PORT = 1883
 
-ARQUIVO_CONFIG = "estacao_config.txt"
+# Permite rodar várias estações simuladas: cada uma com seu próprio arquivo de UUID.
+ARQUIVO_CONFIG = os.getenv("STATION_CONFIG_FILE", "estacao_config.txt")
 SECRET_KEY = os.getenv("HARDWARE_SECRET_TOKEN") # Chave p/ assinatura HMAC
 
 if not SECRET_KEY:
@@ -49,6 +55,14 @@ if not SECRET_KEY:
 def scan_windows_wifi():
     """ Escaneia BSSIDs (MACs) e Sinal real dBm via Kernel do SO (pywifi). """
     redes = []
+    if pywifi is None:
+        # Sem pywifi (macOS): usa BSSIDs reais informados no .env, se houver (SIMULATOR_WIFI_BSSIDS="AA:BB:..,CC:DD:..").
+        macs = [m.strip().upper() for m in os.getenv("SIMULATOR_WIFI_BSSIDS", "").split(",") if m.strip()]
+        if macs:
+            print(f"📶 Usando {len(macs)} BSSIDs de SIMULATOR_WIFI_BSSIDS.")
+            return [{"macAddress": m, "signalStrength": -45 - 4 * i} for i, m in enumerate(macs[:10])]
+        print("⚠️ pywifi indisponível neste sistema: pulando a geolocalização por Wi-Fi.")
+        return []
     wifi = pywifi.PyWiFi()
     try:
         iface = wifi.interfaces()[0]
@@ -255,6 +269,8 @@ def main():
             state["temperatura"] = max(-10.0, min(50.0, state["temperatura"]))
             state["umidade"] = max(0, min(100, state["umidade"]))
             state["luz_pct"] = max(0, min(100, state["luz_pct"]))
+            # Teto abaixo do limite físico da API (500 mm), senão ela descarta todos os pacotes
+            state["chuva_mm"] = min(state["chuva_mm"], 450.0)
             
             # Pressão varia minimamente o tempo todo
             state["pressao"] += random.randint(-2, 2)
