@@ -7,6 +7,7 @@ import hmac
 import hashlib
 import base64
 import uuid
+import math
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from dotenv import load_dotenv
 
@@ -267,55 +268,147 @@ def on_connect(client, userdata, flags, reason_code, properties):
     else:
         print(f"❌ Falha ao conectar. Código: {reason_code}")
 
+DICIONARIO_MODOS = {
+    '1': {
+        'nome': 'Estável e Agradável',
+        'icone': '☀️',
+        'desc': '25°C, variações suaves em torno do equilíbrio, dia agradável.',
+        'ui': '🟢 Badge Verde / Tempo Constante e estável nas próximas 4 horas'
+    },
+    '2': {
+        'nome': 'Ciclo Dinâmico: Iminente ➔ Chega ➔ Passa ➔ Sol',
+        'icone': '🌦️',
+        'desc': 'Simula o ciclo completo em minutos (tempo fecha, chove, passa e sol abre).',
+        'ui': 'Transição completa de Zambretti: Fechando rápido ➔ Chuva Forte ➔ Cessando ➔ Sol 🟢'
+    },
+    '3': {
+        'nome': 'Frio Polar Seco',
+        'icone': '❄️',
+        'desc': '10°C, clima seco, alta pressão barométrica, orvalho baixo.',
+        'ui': '🟢 Badge Verde / Ponto de Orvalho baixo (Rothfusz: Heat Index = Temp)'
+    },
+    '4': {
+        'nome': 'Frente Fria Chegando',
+        'icone': '🌡️',
+        'desc': 'Inicia em 36°C e despenca bruscamente para 17°C com entrada de umidade.',
+        'ui': '🟡 Transição térmica rápida e subida repentina de Ponto de Orvalho'
+    },
+    '5': {
+        'nome': 'Alerta: Temporal Severo & Trovoada',
+        'icone': '⚡',
+        'desc': 'Pressão despencando até 985 hPa, chuva torrencial, céu escuro.',
+        'ui': '🔴 Badge Vermelho / Alerta: Temporal severo e trovoada IMINENTE nas próximas 1 a 2h!'
+    },
+    '6': {
+        'nome': 'Onda de Calor Extrema / Estresse Térmico',
+        'icone': '🔥',
+        'desc': '39°C + 80% umidade -> Sensação Térmica (Heat Index) > 52°C (Perigo Crítico).',
+        'ui': '⚠️ Alerta Vermelho de Hipertermia / Insolação (Steadman & Rothfusz)'
+    },
+    '7': {
+        'nome': 'Pico de Gases / Incêndio e VOCs (MQ-135)',
+        'icone': '☣️',
+        'desc': 'Gás dispara para 250-420 ppm (simula fumaça / contaminação química).',
+        'ui': '☣️ Card de Alerta Crítico de Toxicidade e Qualidade do Ar'
+    },
+    '8': {
+        'nome': 'Pós-Chuva / Melhora Rápida do Tempo',
+        'icone': '🌤️',
+        'desc': 'Chuva cessa, pressão sobe veloz até 1024 hPa, umidade cai e sol reabre.',
+        'ui': '🟢 Badge Verde / Melhora rápida do tempo / Tempo Seco e Bom predominando!'
+    },
+    '9': {
+        'nome': 'Sereno Noturno & Orvalho Saturado',
+        'icone': '🌙',
+        'desc': 'Luz 0%, 16°C, umidade 98%, Ponto de Orvalho colado na temperatura.',
+        'ui': '🟣 Badge Roxo / Tempo úmido e sereno noturno típico (Sem chuva iminente)'
+    },
+    '10': {
+        'nome': 'Enxame Heterogêneo (Multi-Bioma / Macroclima)',
+        'icone': '🌐',
+        'desc': 'Cada estação simula um microclima oposto (Praia, Serra Fria, Temporal, Indústria).',
+        'ui': '🛰️ Teste Oficial de GET /stations/cluster/current e aba 03 — Macroclima'
+    },
+    '11': {
+        'nome': 'Ciclo Diurno Acelerado 24 Horas',
+        'icone': '🔄',
+        'desc': 'Simula 24h completas em minutos (madrugada fria -> pico solar -> entardecer -> noite).',
+        'ui': '📈 Curvas senoidais contínuas nos gráficos da aba 02 — Histórico'
+    },
+    '12': {
+        'nome': 'Limites Extremos (Edge Cases Válidos de P5)',
+        'icone': '🛡️',
+        'desc': 'Testa valores limítrofes aceitos pela API (49°C, 460mm chuva, 920 hPa, 700 ppm).',
+        'ui': '🛡️ Prova de robustez sem quebra da validação e sem overflow visual'
+    }
+}
+
 def exibir_menu():
-    print("\n" + "="*50)
-    print("🌦️  SIMULADOR DE CLIMA MQTT - YACUTAN 🌦️")
-    print("="*50)
-    print("Selecione o modo de clima que deseja simular:")
-    print("1 - ☀️  Estável e Agradável (25°C, Variações normais)")
-    print("2 - 🌧️  Chovendo (Temp caindo, umidade e chuva subindo, luz baixa)")
-    print("3 - ❄️  Frio Intenso (Temperaturas baixas, clima seco)")
-    print("4 - 🌡️  Quente Esfriando (Inicia em 35°C e vai despencando gradualmente)")
+    print("\n" + "="*70)
+    print("🌦️  SIMULADOR DE CLIMA MQTT - YUCATAN (SUÍTE COMPLETA DE TESTES) 🌦️")
+    print("="*70)
+    print("📋 [1] CENÁRIOS METEOROLÓGICOS CLÁSSICOS:")
+    for k in ['1', '2', '3', '4']:
+        m = DICIONARIO_MODOS[k]
+        print(f"  [{k:>2}] {m['icone']}  {m['nome']:<34} -> {m['desc']}")
+        
+    print("\n🚨 [2] ALERTAS CRÍTICOS & NOWCASTING ZAMBRETTI:")
+    for k in ['5', '6', '7', '8', '9']:
+        m = DICIONARIO_MODOS[k]
+        print(f"  [{k:>2}] {m['icone']}  {m['nome']:<34} -> {m['desc']}")
+
+    print("\n🛰️  [3] TESTES DE CLUSTER, SÉRIE TEMPORAL & ESTRESSE:")
+    for k in ['10', '11', '12']:
+        m = DICIONARIO_MODOS[k]
+        print(f"  [{k:>2}] {m['icone']}  {m['nome']:<34} -> {m['desc']}")
+        
+    print("="*70)
     
     escolha = ""
-    while escolha not in ['1', '2', '3', '4']:
-        escolha = input("\n➡️  Digite o número da sua escolha (1-4): ").strip()
+    while escolha not in [str(i) for i in range(1, 13)]:
+        escolha = input("\n➡️  Digite o número da simulação desejada (1-12) [Padrão: 1]: ").strip()
+        if not escolha:
+            escolha = "1"
+            
+    m_sel = DICIONARIO_MODOS[escolha]
+    print(f"\n🎯 [MODO SELECIONADO]: {m_sel['icone']} {m_sel['nome']}")
+    print(f"   💡 Efeito esperado no Front/API: {m_sel['ui']}")
     return escolha
 
+def escolher_cadencia() -> float:
+    print("\n⏱️  CADÊNCIA DO PULSO DE TELEMETRIA:")
+    print(" [1] ⚡ Modo Turbo (2 segundos - ideal para ver WebSocket em tempo real e gráficos subindo)")
+    print(" [2] 🚀 Modo Acelerado (5 segundos)")
+    print(" [3] 🛰️  Modo Padrão de Produção (10 segundos)")
+    print(" [C] ✍️  Digitar cadência customizada")
+    
+    op = input("\n➡️  Escolha a cadência (1-3 ou 'C') [Padrão: 10s]: ").strip().upper()
+    if op == '1':
+        print("⚡ Cadência configurada: 2.0 segundos por ciclo.")
+        return 2.0
+    elif op == '2':
+        print("🚀 Cadência configurada: 5.0 segundos por ciclo.")
+        return 5.0
+    elif op == 'C':
+        sec_str = input("➡️  Digite os segundos entre cada ciclo (ex: 3.5): ").strip()
+        try:
+            val = float(sec_str)
+            val = max(0.2, val)
+            print(f"⚙️  Cadência customizada configurada: {val:.1f} segundos.")
+            return val
+        except ValueError:
+            print("⚠️ Valor inválido. Usando padrão de 10.0s.")
+            return 10.0
+    print("🛰️  Cadência configurada: 10.0 segundos por ciclo.")
+    return 10.0
+
 def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
-    """Gera estado inicial com micro-variações por estação no enxame."""
+    """Gera estado inicial calibrado para os 12 modos com micro-variações."""
     var_temp = (id_offset % 5) * 0.4
     var_umi = (id_offset % 4) * 2
-    gas_base = 20 + (id_offset % 4) * 5 # Leitura base realista de VOC/CO2 em ppm (MQ-135)
+    gas_base = 20 + (id_offset % 4) * 4 # Leitura base realista de VOC/CO2 em ppm (MQ-135)
     
-    if escolha == '2':
-        return {
-            "temperatura": 22.0 - var_temp,
-            "umidade": min(100, 90 + var_umi),
-            "luz_pct": 30,
-            "pressao": 1010 + (id_offset % 3),
-            "gas": gas_base,
-            "chuva_mm": 5.0 + (id_offset * 1.5)
-        }
-    elif escolha == '3':
-        return {
-            "temperatura": 12.0 + var_temp,
-            "umidade": 45 + var_umi,
-            "luz_pct": 50,
-            "pressao": 1012,
-            "gas": gas_base,
-            "chuva_mm": 0.0
-        }
-    elif escolha == '4':
-        return {
-            "temperatura": 35.0 - var_temp,
-            "umidade": 40 + var_umi,
-            "luz_pct": 90,
-            "pressao": 1013,
-            "gas": gas_base,
-            "chuva_mm": 0.0
-        }
-    else: # Estável
+    if escolha == '1': # Estável
         return {
             "temperatura": 25.0 + var_temp,
             "umidade": 60 + var_umi,
@@ -324,40 +417,255 @@ def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
             "gas": gas_base,
             "chuva_mm": 0.0
         }
+    elif escolha == '2': # Ciclo Dinâmico de Chuva (Iminente ➔ Chega ➔ Passa ➔ Sol)
+        return {
+            "temperatura": 25.0 - var_temp,
+            "umidade": 65 + var_umi,
+            "luz_pct": 85,
+            "pressao": 1016 + (id_offset % 2),
+            "gas": gas_base,
+            "chuva_mm": 0.0,
+            "chuva_ciclo_step": 0,
+            "fase_chuva_label": "Fase 1: Tempo Bom / Fechando (Chuva Iminente)"
+        }
+    elif escolha == '3': # Frio Polar Seco
+        return {
+            "temperatura": 10.5 + var_temp,
+            "umidade": 36 + var_umi,
+            "luz_pct": 55,
+            "pressao": 1022 + (id_offset % 3),
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '4': # Quente Esfriando (Frente Fria)
+        return {
+            "temperatura": 36.0 - var_temp,
+            "umidade": 38 + var_umi,
+            "luz_pct": 92,
+            "pressao": 1011,
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '5': # Alerta: Temporal Severo & Trovoada
+        return {
+            "temperatura": 26.5 - var_temp,
+            "umidade": 86 + var_umi,
+            "luz_pct": 35,
+            "pressao": 1014, # Vai despencar nos ciclos seguintes
+            "gas": gas_base,
+            "chuva_mm": 1.5
+        }
+    elif escolha == '6': # Onda de Calor Extrema (Heat Index Crítico)
+        return {
+            "temperatura": 39.0 + ((id_offset % 3) * 0.5),
+            "umidade": min(98, 78 + var_umi),
+            "luz_pct": 98,
+            "pressao": 1012,
+            "gas": gas_base + 8,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '7': # Pico de Gases / Incêndio e VOCs
+        return {
+            "temperatura": 31.0 + var_temp,
+            "umidade": 42 + var_umi,
+            "luz_pct": 60,
+            "pressao": 1012,
+            "gas": 280 + (id_offset % 4) * 25,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '8': # Pós-Chuva / Melhora Rápida
+        return {
+            "temperatura": 19.5 + var_temp,
+            "umidade": 92,
+            "luz_pct": 35,
+            "pressao": 1006, # Subirá até 1024 hPa
+            "gas": gas_base,
+            "chuva_mm": 35.0 # Pluviômetro acumulado anterior
+        }
+    elif escolha == '9': # Sereno Noturno & Ponto de Orvalho Saturado
+        return {
+            "temperatura": 16.0 + var_temp,
+            "umidade": 97,
+            "luz_pct": 0,
+            "pressao": 1014,
+            "gas": gas_base,
+            "chuva_mm": 0.0
+        }
+    elif escolha == '10': # Enxame Heterogêneo (Multi-Bioma)
+        bioma_id = id_offset % 4
+        if bioma_id == 0: # 🏖️ Litoral Tropical
+            return {"temperatura": 32.5, "umidade": 78, "luz_pct": 92, "pressao": 1012, "gas": 22, "chuva_mm": 0.0}
+        elif bioma_id == 1: # 🏔️ Serra Fria e Úmida
+            return {"temperatura": 13.0, "umidade": 95, "luz_pct": 25, "pressao": 1019, "gas": 16, "chuva_mm": 3.8}
+        elif bioma_id == 2: # ⛈️ Tempestade Local
+            return {"temperatura": 19.2, "umidade": 99, "luz_pct": 8, "pressao": 995, "gas": 18, "chuva_mm": 54.0}
+        else: # 🏭 Zona Industrial / Poluição Urbana
+            return {"temperatura": 29.8, "umidade": 46, "luz_pct": 72, "pressao": 1013, "gas": 320, "chuva_mm": 0.0}
+    elif escolha == '11': # Ciclo Diurno Acelerado 24h
+        hora_inicial = (6.0 + (id_offset * 0.5)) % 24.0
+        rad_temp = (hora_inicial - 9.0) * math.pi / 12.0
+        temp_ini = 24.0 + 8.5 * math.sin(rad_temp)
+        umi_ini = 62.0 - 24.0 * math.sin(rad_temp)
+        luz_ini = max(0, min(100, int(100.0 * math.sin((hora_inicial - 6.0) * math.pi / 12.0)))) if 6.0 <= hora_inicial <= 18.0 else 0
+        return {
+            "temperatura": temp_ini,
+            "umidade": umi_ini,
+            "luz_pct": luz_ini,
+            "pressao": 1013,
+            "gas": gas_base,
+            "chuva_mm": 0.0,
+            "hora_simulada": hora_inicial
+        }
+    else: # Modo 12: Limites Extremos de P5
+        return {
+            "temperatura": 48.5,
+            "umidade": 98,
+            "luz_pct": 100,
+            "pressao": 920,
+            "gas": 620,
+            "chuva_mm": 440.0
+        }
 
-def atualizar_estado(state: dict, escolha: str):
-    """Atualiza a física estocástica de uma estação."""
+def atualizar_estado(state: dict, escolha: str, id_offset: int = 0):
+    """Atualiza a física estocástica com equações específicas por modo."""
     if escolha == '1': # Estável
-        state["temperatura"] += random.uniform(-0.5, 0.5)
+        state["temperatura"] += random.uniform(-0.4, 0.4)
         state["umidade"] += random.randint(-2, 2)
-        state["luz_pct"] += random.randint(-3, 3)
-    elif escolha == '2': # Chovendo
-        state["temperatura"] += random.uniform(-0.3, 0.1)
-        state["umidade"] += random.randint(-1, 3)
-        state["luz_pct"] += random.randint(-5, 0)
-        state["chuva_mm"] += random.uniform(1.0, 5.5)
-    elif escolha == '3': # Frio
+        state["luz_pct"] += random.randint(-2, 2)
+        state["pressao"] += random.randint(-1, 1)
+        state["gas"] += random.randint(-1, 1)
+
+    elif escolha == '2': # Ciclo Dinâmico da Chuva (Iminente ➔ Chega ➔ Passa ➔ Sol)
+        step = state.get("chuva_ciclo_step", 0) % 16
+        state["chuva_ciclo_step"] = state.get("chuva_ciclo_step", 0) + 1
+        
+        if step < 4:
+            # FASE 1: Tempo Fechando / Chuva Iminente (P despenca, luz cai, umidade sobe, sem chuva)
+            state["fase_chuva_label"] = "Tempo Fechando / Chuva Iminente"
+            state["pressao"] = max(1007, state["pressao"] - random.randint(2, 3))
+            state["luz_pct"] = max(20, state["luz_pct"] - random.randint(12, 16))
+            state["umidade"] = min(92, state["umidade"] + random.randint(4, 7))
+            state["temperatura"] -= random.uniform(0.2, 0.4)
+            state["chuva_mm"] = 0.0
+            
+        elif step < 8:
+            # FASE 2: A Chuva Chegou! (Pressão no vale, chuva acumulando, umidade perto de 100%, luz mínima)
+            state["fase_chuva_label"] = "Chuva Ativa / Tempestade"
+            state["pressao"] = random.randint(1005, 1008)
+            state["luz_pct"] = random.randint(10, 20)
+            state["umidade"] = random.randint(94, 99)
+            state["temperatura"] = max(18.0, state["temperatura"] - random.uniform(0.4, 0.7))
+            state["chuva_mm"] += random.uniform(3.5, 6.5) # Pluviômetro acumulando lâmina d'água
+            
+        elif step < 12:
+            # FASE 3: A Chuva Passou! (Chuva cessa, pressão sobe rápido, sol reabre, umidade despenca)
+            state["fase_chuva_label"] = "Chuva Cessando / Sol Reabrindo"
+            state["pressao"] = min(1022, state["pressao"] + random.randint(3, 4)) # Alta pressão avançando
+            state["luz_pct"] = min(88, state["luz_pct"] + random.randint(14, 20)) # Sol abrindo
+            state["umidade"] = max(55, state["umidade"] - random.randint(7, 11))  # Secando
+            state["temperatura"] += random.uniform(0.5, 0.9)
+            # Chuva NÃO acumula mais (pluviômetro estabilizado)
+            
+        else:
+            # FASE 4: Tempo Aberto e Firme Restabelecido (Sol pleno, pressão alta, clima estável)
+            state["fase_chuva_label"] = "Tempo Firme e Aberto"
+            state["pressao"] = random.randint(1019, 1022)
+            state["luz_pct"] = random.randint(85, 95)
+            state["umidade"] = random.randint(50, 58)
+            state["temperatura"] = max(24.0, min(26.5, state["temperatura"] + random.uniform(-0.2, 0.3)))
+            if step == 15:
+                state["chuva_mm"] = 0.0 # Reseta o pluviômetro para o próximo ciclo de chuva
+
+    elif escolha == '3': # Frio Polar Seco
         state["temperatura"] += random.uniform(-0.2, 0.2)
         state["umidade"] += random.randint(-1, 1)
-    elif escolha == '4': # Quente esfriando
-        if state["temperatura"] > 18.0:
-            state["temperatura"] -= random.uniform(0.5, 1.5)
-        state["umidade"] += random.randint(1, 4)
-        state["luz_pct"] -= random.randint(1, 3)
+        state["pressao"] += random.randint(-1, 1)
 
-    # Limitadores físicos (Clamping)
-    state["temperatura"] = max(-10.0, min(50.0, state["temperatura"]))
+    elif escolha == '4': # Quente Esfriando
+        if state["temperatura"] > 17.5:
+            state["temperatura"] -= random.uniform(0.7, 1.6)
+        state["umidade"] += random.randint(1, 3)
+        state["luz_pct"] -= random.randint(1, 4)
+
+    elif escolha == '5': # Alerta: Temporal Severo & Trovoada
+        # Queda barométrica contínua e drástica
+        if state["pressao"] > 984:
+            state["pressao"] -= random.randint(2, 4)
+        state["luz_pct"] = max(4, state["luz_pct"] - random.randint(3, 8))
+        state["umidade"] = min(100, state["umidade"] + random.randint(1, 3))
+        state["chuva_mm"] += random.uniform(6.0, 18.0) # Chuva torrencial acumulando rápido
+        state["temperatura"] -= random.uniform(0.3, 0.8)
+
+    elif escolha == '6': # Onda de Calor Extrema
+        state["temperatura"] += random.uniform(-0.3, 0.4)
+        state["temperatura"] = max(38.0, min(42.5, state["temperatura"]))
+        state["umidade"] += random.randint(-1, 2)
+        state["umidade"] = max(74, min(86, state["umidade"]))
+        state["luz_pct"] = random.randint(95, 100)
+
+    elif escolha == '7': # Pico de Gases / Incêndio e VOCs
+        state["gas"] += random.randint(-15, 25)
+        state["gas"] = max(240, min(440, state["gas"]))
+        state["temperatura"] += random.uniform(-0.2, 0.3)
+
+    elif escolha == '8': # Pós-Chuva / Melhora Rápida
+        # Chuva parou
+        if state["pressao"] < 1024:
+            state["pressao"] += random.randint(2, 4) # Alta pressão avançando
+        if state["umidade"] > 52:
+            state["umidade"] -= random.randint(2, 4)
+        if state["luz_pct"] < 88:
+            state["luz_pct"] += random.randint(4, 9)
+        if state["temperatura"] < 25.0:
+            state["temperatura"] += random.uniform(0.2, 0.5)
+
+    elif escolha == '9': # Sereno Noturno & Ponto de Orvalho
+        state["temperatura"] += random.uniform(-0.15, 0.15)
+        state["temperatura"] = max(15.0, min(17.0, state["temperatura"]))
+        state["umidade"] = random.randint(96, 99)
+        state["luz_pct"] = 0
+
+    elif escolha == '10': # Enxame Heterogêneo (Multi-Bioma)
+        bioma_id = id_offset % 4
+        if bioma_id == 0: # Praia Tropical
+            state["temperatura"] += random.uniform(-0.3, 0.3)
+            state["umidade"] += random.randint(-1, 1)
+        elif bioma_id == 1: # Serra Fria
+            state["temperatura"] += random.uniform(-0.2, 0.2)
+            state["chuva_mm"] += random.uniform(0.1, 0.6)
+        elif bioma_id == 2: # Tempestade
+            state["chuva_mm"] += random.uniform(3.0, 9.0)
+            state["pressao"] = max(990, min(1002, state["pressao"] + random.randint(-1, 1)))
+        else: # Industrial
+            state["gas"] = max(260, min(410, state["gas"] + random.randint(-10, 15)))
+
+    elif escolha == '11': # Ciclo Diurno Acelerado 24h
+        state["hora_simulada"] = (state.get("hora_simulada", 6.0) + 0.65) % 24.0 # Avança ~40min por pulso
+        hora = state["hora_simulada"]
+        rad_temp = (hora - 9.0) * math.pi / 12.0
+        state["temperatura"] = 24.0 + 8.5 * math.sin(rad_temp)
+        state["umidade"] = 62.0 - 24.0 * math.sin(rad_temp)
+        if 6.0 <= hora <= 18.0:
+            state["luz_pct"] = max(0, min(100, int(100.0 * math.sin((hora - 6.0) * math.pi / 12.0))))
+        else:
+            state["luz_pct"] = 0
+        state["pressao"] = 1013 + int(2.5 * math.sin(hora * math.pi / 6.0))
+        state["gas"] = 20 + random.randint(-2, 3)
+
+    elif escolha == '12': # Limites Extremos de P5
+        state["temperatura"] = max(46.0, min(49.8, state["temperatura"] + random.uniform(-0.3, 0.3)))
+        state["umidade"] = random.randint(97, 100)
+        state["chuva_mm"] = min(480.0, state["chuva_mm"] + random.uniform(1.0, 3.0))
+        state["pressao"] = random.randint(918, 925)
+        state["gas"] = random.randint(580, 750)
+
+    # Limitadores físicos (Clamping de Realidade)
+    state["temperatura"] = max(-35.0, min(55.0, state["temperatura"]))
     state["umidade"] = max(0, min(100, state["umidade"]))
     state["luz_pct"] = max(0, min(100, state["luz_pct"]))
-    state["chuva_mm"] = min(state["chuva_mm"], 450.0)
-    
-    # Pressão varia de forma contínua em torno de 1013 hPa
-    state["pressao"] += random.randint(-2, 2)
-    state["pressao"] = max(900, min(1100, state["pressao"]))
-    
-    # Gás varia continuamente (ppm analógico de VOC/fumaça)
-    state["gas"] += random.randint(-1, 2)
-    state["gas"] = max(5, min(400, state["gas"]))
+    state["pressao"] = max(905, min(1095, state["pressao"]))
+    state["chuva_mm"] = max(0.0, min(490.0, state["chuva_mm"]))
+    state["gas"] = max(5, min(950, state["gas"]))
 
 def main():
     # 🌟 Seleção e provisionamento (estação única ou enxame completo)
@@ -365,6 +673,7 @@ def main():
     mac_real = get_mac_address()
     
     escolha = exibir_menu()
+    intervalo_segundos = escolher_cadencia()
     
     # Prepara estruturas independentes para cada estação ativa
     for i, est in enumerate(estacoes_ativas):
@@ -393,11 +702,12 @@ def main():
     client.loop_start()
 
     try:
-        modos = {'1': 'Estável', '2': 'Chuvoso', '3': 'Frio', '4': 'Esfriando'}
+        m_info = DICIONARIO_MODOS[escolha]
+        modo_str = f"{m_info['icone']} {m_info['nome']}"
         if is_swarm:
-            print(f"\n🚀 Iniciando MODO ENXAME com {len(estacoes_ativas)} estações [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
+            print(f"\n🚀 Iniciando MODO ENXAME com {len(estacoes_ativas)} estações [Modo: {modo_str}]... (Ctrl+C para parar)\n")
         else:
-            print(f"\n📡 Iniciando simulação da estação [Modo: {modos[escolha]}]... (Ctrl+C para parar)\n")
+            print(f"\n📡 Iniciando simulação da estação [Modo: {modo_str}]... (Ctrl+C para parar)\n")
         
         loop_counter = 0
         
@@ -406,7 +716,7 @@ def main():
             
             # --- 1. Wi-Fi / Geolocalização AES-GCM (Apenas no 1º pulso) ---
             if loop_counter == 1:
-                print("\n🔎 Capturando Espectro Eletromagnético (Triangulacao Segura via PyWiFi)...")
+                print("\n🔎 Capturando Espectro Eletromagnético (Triangulação Segura via PyWiFi)...")
                 redes = scan_windows_wifi()
                 if redes:
                     if is_swarm:
@@ -445,9 +755,18 @@ def main():
             # --- 2. Telemetria Clima Assinada via HMAC-SHA256 ---
             if is_swarm:
                 ts_agora = int(time.time() * 1000)
-                print(f"\n=== 🚀 PULSO DO ENXAME [Ciclo #{loop_counter} | {len(estacoes_ativas)} Estações Ativas | {ts_agora}] ===")
+                extra_info = ""
+                if escolha == '11':
+                    h_sim = estacoes_ativas[0]["state"].get("hora_simulada", 0.0)
+                    extra_info = f" | Hora Simulada: {int(h_sim):02d}:{int((h_sim % 1) * 60):02d}"
+                elif escolha == '2':
+                    fase = estacoes_ativas[0]["state"].get("fase_chuva_label", "")
+                    step = estacoes_ativas[0]["state"].get("chuva_ciclo_step", 1)
+                    p_idx = ((step - 1) % 16) + 1
+                    extra_info = f" | 🌦️ [{fase} - Passo {p_idx}/16]"
+                print(f"\n=== 🚀 PULSO DO ENXAME [Ciclo #{loop_counter} | {len(estacoes_ativas)} Estações Ativas | {ts_agora}{extra_info}] ===")
 
-            for est in estacoes_ativas:
+            for i_est, est in enumerate(estacoes_ativas):
                 # Intervalo de 80ms entre estações:
                 # Garante que cada estação tenha um timestamp/nonce estritamente único em milissegundos
                 # (evitando colisões no set de Replay Attack da API)
@@ -455,17 +774,17 @@ def main():
                     time.sleep(0.08)
 
                 state = est["state"]
-                atualizar_estado(state, escolha)
+                atualizar_estado(state, escolha, id_offset=i_est)
                 
                 payload = {
                     "station_id": est["uuid"],
                     "mac": est["mac"],
-                    "temperatura": int(state["temperatura"]),
-                    "umidade": int(state["umidade"]),
-                    "luz_pct": int(state["luz_pct"]),
-                    "pressao": int(state["pressao"]),
-                    "gas": state["gas"],
-                    "chuva_mm": int(state["chuva_mm"])
+                    "temperatura": int(round(state["temperatura"])),
+                    "umidade": int(round(state["umidade"])),
+                    "luz_pct": int(round(state["luz_pct"])),
+                    "pressao": int(round(state["pressao"])),
+                    "gas": int(round(state["gas"])),
+                    "chuva_mm": int(round(state["chuva_mm"]))
                 }
                 
                 # Nonce de alta precisão anti-drift IEEE-754 (gerado individualmente após o sleep)
@@ -483,19 +802,24 @@ def main():
                 mensagem_json = json.dumps(payload)
                 
                 if not is_swarm:
-                    print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND ===\n{mensagem_json}")
+                    if escolha == '2':
+                        fase = state.get("fase_chuva_label", "")
+                        step = state.get("chuva_ciclo_step", 1)
+                        p_idx = ((step - 1) % 16) + 1
+                        print(f"\n🌦️ [FASE DA CHUVA]: {fase} (Passo {p_idx}/16)")
+                    print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND [{m_info['nome']}] ===\n{mensagem_json}")
                 
                 ret_dados = client.publish(est["topic_dados"], mensagem_json)
                 if ret_dados.rc == mqtt.MQTT_ERR_SUCCESS:
                     if is_swarm:
-                        print(f"   🛰️  [{est['nome']} | {est['uuid'][:8]}...] Temp: {payload['temperatura']:>2}°C | Umid: {payload['umidade']:>2}% | Luz: {payload['luz_pct']:>2}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']:>2}ppm | Chuva: {payload['chuva_mm']:>2}mm -> [OK Publicado]")
+                        print(f"   🛰️  [{est['nome']} | {est['uuid'][:8]}...] Temp: {payload['temperatura']:>2}°C | Umid: {payload['umidade']:>2}% | Luz: {payload['luz_pct']:>2}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']:>3}ppm | Chuva: {payload['chuva_mm']:>2}mm -> [OK]")
                     else:
-                        print(f"[OK] Publicado: Temp: {payload['temperatura']}°C | Umid: {payload['umidade']}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']}ppm | Chuva: {payload['chuva_mm']}mm (HMAC Válido)")
+                        print(f"[OK] Temp: {payload['temperatura']}°C | Umid: {payload['umidade']}% | Luz: {payload['luz_pct']}% | Press: {payload['pressao']}hPa | Gás: {payload['gas']}ppm | Chuva: {payload['chuva_mm']}mm (HMAC Válido)")
                 else:
                     print(f"[ERRO] Falha ao publicar telemetria de {est['nome']}.")
             
-            # Intervalo entre pulsos de telemetria (10 segundos)
-            time.sleep(10)
+            # Intervalo entre pulsos de telemetria configurável
+            time.sleep(intervalo_segundos)
             
     except KeyboardInterrupt:
         print("\n🛑 Simulação finalizada pelo usuário.")

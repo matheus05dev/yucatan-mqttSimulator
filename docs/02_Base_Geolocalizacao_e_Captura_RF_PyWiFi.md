@@ -1,25 +1,26 @@
-# 02 — Base da Geolocalização no Simulador: Captura RF (`pywifi`), Filtro GDOP & `AES-256-GCM`
+# 02 — Base da Geolocalização no Simulador: Captura RF Multiplataforma, Filtro GDOP & `AES-256-GCM`
 
-Este documento detalha como o [`simulator.py`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py#L49-L130) atua como um Gêmeo Digital fiel da camada de radiolocalização do ESP32, capturando sinais Wi-Fi reais da placa de rede do computador via **`pywifi`**, aplicando o filtro espacial contra diluição geométrica de precisão (**GDOP**) e cifrando o payload em **`AES-256-GCM`**.
+Este documento detalha como o [`simulator.py`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py) atua como um Gêmeo Digital fiel da camada de radiolocalização do ESP32, suportando nativamente **Windows, Linux e macOS (Apple Silicon / Intel)**, aplicando o filtro espacial contra diluição geométrica de precisão (**GDOP**) e cifrando o envelope em **`AES-256-GCM`**.
 
 ---
 
-## 📡 1. Por que `pywifi` Nativo em vez de `netsh wlan`?
+## 📡 1. Suporte Multiplataforma Nativo de Radiolocalização
 
-Em sistemas Windows/Linux, abordagens amadoras tentam ler redes Wi-Fi fazendo *parsing* de texto do comando `netsh wlan show networks mode=bssid`. Essa abordagem falha em dois pontos críticos:
-1. O Windows reporta a qualidade do sinal no `netsh` apenas em **porcentagem arbitrária ($0\text{–}100\%$)**, destruindo a escala logarítmica real em decibéis-miliwatt (`dBm`) exigida pela equação **FSPL** e pela **Google Geolocation API**.
-2. O cache do `netsh` não força uma nova varredura física dos canais de RF se a interface já estiver conectada.
+Para garantir paridade em qualquer ambiente de desenvolvimento (estações de trabalho Windows, servidores Linux e MacBooks Apple Silicon), o simulador implementa 3 drivers de captura de RF com detecção automática (`sys.platform`):
 
-A função [`scan_windows_wifi()`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py#L49-L130) acessa diretamente a API WLAN nativa do Kernel (`wlanapi.dll` no Windows / `wpasupplicant` no Linux) através do `pywifi`:
+### A. Driver Windows / Linux (`scan_windows_linux_wifi`)
+* **Windows / Linux com `pywifi`**: Acessa a API WLAN nativa do Kernel (`wlanapi.dll` no Windows / `wpasupplicant` no Linux). Força a varredura ativa de canais (`iface.scan()`) com janela de estabilização de $4\text{s}$, capturando BSSIDs e potência bruta em decibéis-miliwatt (`dBm`).
+* **Linux Fallback (NetworkManager CLI)**: Se o `pywifi` não estiver compilado, utiliza `nmcli -t -f BSSID,SIGNAL dev wifi`, convertendo a qualidade percentual de sinal para escala logarítmica $\text{dBm} \approx \frac{\text{Signal}}{2} - 100$.
+* **Windows Fallback (`netsh`)**: Caso a interface `pywifi` esteja em uso exclusivo por outro processo, invoca `netsh wlan show networks mode=bssid`.
 
-```python
-wifi = pywifi.PyWiFi()
-iface = wifi.interfaces()[0]
-iface.scan()
-time.sleep(4) # Janela física para o rádio varrer todos os canais 2.4GHz e 5GHz
-scan_results = iface.scan_results()
-```
-Cada objeto `net` retornado em `scan_results` entrega `net.bssid` (MAC bruto da antena) e `net.signal` (potência real em **`dBm` negativos**, ex.: `-54 dBm`).
+### B. Driver Apple macOS Nativo (`scan_macos_wifi`)
+* **Apple80211 Framework (`airport -s`)**: Acessa o binário interno da Apple localizado em `/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -s`. Extrai com regex os BSSIDs de hardware e RSSI direto da placa AirPort/Broadcom/Apple Wi-Fi.
+* **Fallback de Perfil (`system_profiler SPAirPortDataType`)**: Se o macOS (ex: Sonoma/Sequoia) bloquear o scanning passivo por falta de permissão de Localização concedida ao Terminal nos Ajustes do Sistema, o driver captura automaticamente o BSSID e RSSI da rede ativa conectada.
+* **Fallback `.env` (`SIMULATOR_WIFI_BSSIDS`)**: Permite injetar lista estática de MACs reais no `.env`.
+
+### C. Driver Preset Georreferenciado Calibrado (`PRESET_BSSIDS_UNIP_SOROCABA`)
+* Para desenvolvimento em **Máquinas Virtuais, WSL, Docker ou MacBooks sem acesso de rádio**, o simulador fornece 10 BSSIDs reais calibrados da região do campus **UNIP Éden - Sorocaba**.
+* Permite que a **Google Geolocation API** no backend da Yucatan API resolva as coordenadas geográficas e execute a ofuscação LGPD mesmo sem hardware de rádio físico conectado.
 
 ---
 
@@ -35,7 +36,7 @@ Quando um mesmo roteador físico (residencial Dual-Band ou Access Point corporat
 * O ângulo entre as antenas virtuais é nulo ($\Delta\theta = 0^\circ \implies \sin 0^\circ = 0$), tornando os vetores colineares e as linhas da matriz dependentes;
 * A diferença de atenuação de parede entre `2.4 GHz` e `5 GHz` cria **circunferências concêntricas de raios diferentes**, distorcendo o cálculo da Google Geolocation API.
 
-### 2.2. Deduplicação Binária e Trava de Capacidade (`>= 64` — Linhas 76–115)
+### 2.2. Deduplicação Binária e Trava de Capacidade (`>= 64`)
 Antes mesmo de invocar a Min-Heap, o laço de deduplicação impõe um teto estrito de **64 roteadores físicos únicos** (`if len(redes_filtradas) >= 64: break`), espelhando os buffers `macs_salvos[64][6]` e `rssi_salvos[64]` da Stack do ESP32.
 
 Para garantir que cada um dos BSSIDs salvos represente um **roteador fisicamente distinto**, o simulador converte os 6 octetos hexadecimais de cada MAC em inteiros (`m1 = [int(x, 16) for x in mac_norm.split(':')]`) e aplica a disjunção booleana $\text{Clone}(m_1, m_2) \iff R_{\text{res}} \lor R_{\text{ent}}$:
@@ -43,9 +44,9 @@ Para garantir que cada um dos BSSIDs salvos represente um **roteador fisicamente
 ```python
 for r in redes:
     if len(redes_filtradas) >= 64:
-        break # Trava de complexidade idêntica ao C++: barra explosão O(N^2) em ambientes com 200+ redes
+        break # Trava de complexidade idêntica ao C++
     ...
-    # Regra A: ISP/Residencial Comum (5 primeiros octetos idênticos -> slice [:14] da string "AA:BB:CC:DD:EE")
+    # Regra A: ISP/Residencial Comum (5 primeiros octetos idênticos -> slice [:14])
     regra_residencial = (existente["macAddress"][:14] == mac_norm[:14])
 
     # Regra B: Enterprise APs (Cisco/Aruba)
@@ -58,7 +59,7 @@ for r in redes:
 
     if regra_residencial or regra_enterprise:
         is_clone_virtual = True
-        # Funde o clone mantendo apenas a leitura física de maior potência (sem Filtro de Kalman)
+        # Funde o clone mantendo apenas a leitura física de maior potência
         if rssi > existente["signalStrength"]:
             existente["macAddress"] = r["macAddress"]
             existente["signalStrength"] = rssi
@@ -69,7 +70,7 @@ for r in redes:
 
 ## 🌲 3. Seleção Top-10 via Min-Heap $O(N_{\text{únicos}} \log K)$ (`heapq.nlargest`)
 
-Graças à trava `len(redes_filtradas) >= 64` da Seção 2, mesmo que o `pywifi` capture $200$ redes brutas no ar, a Min-Heap da Seção 3 **jamais processa 200 elementos** — ela recebe um universo estritamente truncado de $N_{\text{únicos}} \le 64$ roteadores físicos (Linha 122):
+Graças à trava `len(redes_filtradas) >= 64`, mesmo que o rádio capture $200$ redes brutas no ar, a Min-Heap **jamais processa 200 elementos** — ela recebe um universo estritamente truncado de $N_{\text{únicos}} \le 64$ roteadores físicos:
 
 ```python
 import heapq
@@ -82,7 +83,7 @@ Internamente, a implementação em C do `heapq.nlargest(K, iterable)` instancia 
 
 ## 🔐 4. Blindagem Criptográfica `AES-256-GCM` (`encrypt_aes_gcm`)
 
-Para replicar o envelope AEAD gerado pelo `mbedtls_gcm_crypt_and_tag` do C++, a função [`encrypt_aes_gcm()`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py#L22-L36) utiliza a primitiva `AESGCM` da biblioteca `cryptography`:
+Para replicar o envelope AEAD gerado pelo `mbedtls_gcm_crypt_and_tag` do C++, a função `encrypt_aes_gcm()` utiliza a primitiva `AESGCM` da biblioteca `cryptography`:
 
 ```python
 def encrypt_aes_gcm(payload: str, secret_key: str):
@@ -94,7 +95,8 @@ def encrypt_aes_gcm(payload: str, secret_key: str):
     # Separa o Ciphertext dos últimos 16 bytes (Auth Tag de 128 bits no Corpo de Galois)
     ciphertext = ciphertext_and_tag[:-16]
     tag = ciphertext_and_tag[-16:]
-    ...
 ```
 
-> **Detalhe de Interoperabilidade C++ $\leftrightarrow$ Python**: Enquanto o `mbedtls` no C++ preenche `ciphertext` e `tag` em buffers separados e a biblioteca `cryptography` do Python retorna `ciphertext + tag` concatenados, o simulador fatia os últimos 16 bytes (`[-16:]`) para emitir o JSON idêntico ao do ESP32 (`{"station_id", "iv", "tag", "ciphertext"}`), que é posteriormente reagrupado por `decrypt_location_payload()` na API.
+O envelope cifrado gerado é publicado no tópico MQTT:
+`estacao/{station_id}/localizacao`
+com `{"station_id", "iv", "tag", "ciphertext"}`, que a **Yucatan API** decifra e encaminha à **Google Geolocation API**.
