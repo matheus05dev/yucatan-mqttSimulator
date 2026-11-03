@@ -276,10 +276,10 @@ DICIONARIO_MODOS = {
         'ui': '🟢 Badge Verde / Tempo Constante e estável nas próximas 4 horas'
     },
     '2': {
-        'nome': 'Ciclo Dinâmico: Iminente ➔ Chega ➔ Passa ➔ Sol',
+        'nome': 'Ciclo Dinâmico: Iminente ➔ Chega ➔ Diminui ➔ Sol',
         'icone': '🌦️',
-        'desc': 'Simula o ciclo completo em minutos (tempo fecha, chove, passa e sol abre).',
-        'ui': 'Transição completa de Zambretti: Fechando rápido ➔ Chuva Forte ➔ Cessando ➔ Sol 🟢'
+        'desc': 'Simula o ciclo duradouro completo (tempo fecha, chuva cresce, diminui suavemente e sol abre).',
+        'ui': 'Transição completa de Zambretti: Fechando rápido ➔ Chuva Forte ➔ Diminuindo ➔ Sol 🟢'
     },
     '3': {
         'nome': 'Frio Polar Seco',
@@ -340,6 +340,12 @@ DICIONARIO_MODOS = {
         'icone': '🛡️',
         'desc': 'Testa valores limítrofes aceitos pela API (49°C, 460mm chuva, 920 hPa, 700 ppm).',
         'ui': '🛡️ Prova de robustez sem quebra da validação e sem overflow visual'
+    },
+    '13': {
+        'nome': 'Chuva com Queda Térmica (Alerta de Frio)',
+        'icone': '🌧️❄️',
+        'desc': 'Chuva ativa + queda suave e controlada até 10-13°C para disparar o alerta de frio da API.',
+        'ui': '🌧️ Chuva contínua + Alerta de Frio na API (estabiliza entre 10°C e 13°C)'
     }
 }
 
@@ -347,8 +353,8 @@ def exibir_menu():
     print("\n" + "="*70)
     print("🌦️  SIMULADOR DE CLIMA MQTT - YUCATAN (SUÍTE COMPLETA DE TESTES) 🌦️")
     print("="*70)
-    print("📋 [1] CENÁRIOS METEOROLÓGICOS CLÁSSICOS:")
-    for k in ['1', '2', '3', '4']:
+    print("📋 [1] CENÁRIOS METEOROLÓGICOS CLÁSSICOS & CHUVA:")
+    for k in ['1', '2', '13', '3', '4']:
         m = DICIONARIO_MODOS[k]
         print(f"  [{k:>2}] {m['icone']}  {m['nome']:<34} -> {m['desc']}")
         
@@ -365,10 +371,10 @@ def exibir_menu():
     print("="*70)
     
     escolha = ""
-    while escolha not in [str(i) for i in range(1, 13)]:
-        escolha = input("\n➡️  Digite o número da simulação desejada (1-12) [Padrão: 1]: ").strip()
+    while escolha not in [str(i) for i in range(1, 14)]:
+        escolha = input("\n➡️  Digite o número da simulação desejada (1-13) [Padrão: 13]: ").strip()
         if not escolha:
-            escolha = "1"
+            escolha = "13"
             
     m_sel = DICIONARIO_MODOS[escolha]
     print(f"\n🎯 [MODO SELECIONADO]: {m_sel['icone']} {m_sel['nome']}")
@@ -417,16 +423,16 @@ def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
             "gas": gas_base,
             "chuva_mm": 0.0
         }
-    elif escolha == '2': # Ciclo Dinâmico de Chuva (Iminente ➔ Chega ➔ Passa ➔ Sol)
+    elif escolha == '2': # Ciclo Dinâmico de Chuva (Iminente ➔ Chega ➔ Diminui ➔ Sol)
         return {
             "temperatura": 25.0 - var_temp,
-            "umidade": 65 + var_umi,
+            "umidade": 60 + var_umi,
             "luz_pct": 85,
-            "pressao": 1016 + (id_offset % 2),
+            "pressao": 1018 + (id_offset % 2),
             "gas": gas_base,
             "chuva_mm": 0.0,
             "chuva_ciclo_step": 0,
-            "fase_chuva_label": "Fase 1: Tempo Bom / Fechando (Chuva Iminente)"
+            "fase_chuva_label": "Fase 1: Tempo Fechando (Chuva Iminente)"
         }
     elif escolha == '3': # Frio Polar Seco
         return {
@@ -516,7 +522,7 @@ def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
             "chuva_mm": 0.0,
             "hora_simulada": hora_inicial
         }
-    else: # Modo 12: Limites Extremos de P5
+    elif escolha == '12': # Modo 12: Limites Extremos de P5
         return {
             "temperatura": 48.5,
             "umidade": 98,
@@ -524,6 +530,15 @@ def criar_estado_inicial(escolha: str, id_offset: int = 0) -> dict:
             "pressao": 920,
             "gas": 620,
             "chuva_mm": 440.0
+        }
+    else: # Modo 13: Chuva com Queda Térmica até 10-13°C (Alerta de Frio)
+        return {
+            "temperatura": 22.5 - var_temp,
+            "umidade": 92 + (var_umi % 4),
+            "luz_pct": 28,
+            "pressao": 1012 + (id_offset % 2),
+            "gas": gas_base,
+            "chuva_mm": 16.0 + (id_offset * 2.0)
         }
 
 def atualizar_estado(state: dict, escolha: str, id_offset: int = 0):
@@ -535,66 +550,88 @@ def atualizar_estado(state: dict, escolha: str, id_offset: int = 0):
         state["pressao"] += random.randint(-1, 1)
         state["gas"] += random.randint(-1, 1)
 
-    elif escolha == '2': # Ciclo Dinâmico da Chuva (Iminente ➔ Chega ➔ Passa ➔ Sol)
-        step = state.get("chuva_ciclo_step", 0) % 16
+    elif escolha == '2': # Ciclo Dinâmico da Chuva (Iminente ➔ Intensifica ➔ Diminui ➔ Sol)
+        TOTAL_STEPS = 32
+        step = state.get("chuva_ciclo_step", 0) % TOTAL_STEPS
         state["chuva_ciclo_step"] = state.get("chuva_ciclo_step", 0) + 1
         
-        if step < 4:
+        if step < 8:
             # FASE 1: Tempo Fechando / Chuva Iminente (P despenca, luz cai, umidade sobe, sem chuva)
-            state["fase_chuva_label"] = "Tempo Fechando / Chuva Iminente"
-            state["pressao"] = max(1007, state["pressao"] - random.randint(2, 3))
-            state["luz_pct"] = max(20, state["luz_pct"] - random.randint(12, 16))
-            state["umidade"] = min(92, state["umidade"] + random.randint(4, 7))
-            state["temperatura"] -= random.uniform(0.2, 0.4)
+            state["fase_chuva_label"] = "Fase 1: Tempo Fechando (Chuva Iminente)"
+            state["pressao"] = max(1007, state["pressao"] - random.randint(1, 2))
+            state["luz_pct"] = max(20, state["luz_pct"] - random.randint(7, 10))
+            state["umidade"] = min(92, state["umidade"] + random.randint(3, 5))
+            state["temperatura"] = max(21.0, state["temperatura"] - random.uniform(0.3, 0.5))
             state["chuva_mm"] = 0.0
             
-        elif step < 8:
-            # FASE 2: A Chuva Chegou! (Pressão no vale, chuva acumulando, umidade perto de 100%, luz mínima)
-            state["fase_chuva_label"] = "Chuva Ativa / Tempestade"
+        elif step < 16:
+            # FASE 2: A Chuva Chegou e Intensifica (Pressão no vale, chuva acumulando/crescendo, umidade máxima, luz mínima)
+            state["fase_chuva_label"] = "Fase 2: Chuva Forte / Tempestade (Intensificando)"
             state["pressao"] = random.randint(1005, 1008)
-            state["luz_pct"] = random.randint(10, 20)
-            state["umidade"] = random.randint(94, 99)
-            state["temperatura"] = max(18.0, state["temperatura"] - random.uniform(0.4, 0.7))
-            state["chuva_mm"] += random.uniform(3.5, 6.5) # Pluviômetro acumulando lâmina d'água
+            state["luz_pct"] = random.randint(10, 18)
+            state["umidade"] = min(99, max(94, state["umidade"] + random.randint(0, 2)))
+            state["temperatura"] = max(18.0, state["temperatura"] - random.uniform(0.3, 0.6))
+            # Chuva cresce progressivamente a cada passo até atingir o ápice (~28-35mm)
+            state["chuva_mm"] = min(35.0, state["chuva_mm"] + random.uniform(3.5, 5.0))
             
-        elif step < 12:
-            # FASE 3: A Chuva Passou! (Chuva cessa, pressão sobe rápido, sol reabre, umidade despenca)
-            state["fase_chuva_label"] = "Chuva Cessando / Sol Reabrindo"
-            state["pressao"] = min(1022, state["pressao"] + random.randint(3, 4)) # Alta pressão avançando
-            state["luz_pct"] = min(88, state["luz_pct"] + random.randint(14, 20)) # Sol abrindo
-            state["umidade"] = max(55, state["umidade"] - random.randint(7, 11))  # Secando
-            state["temperatura"] += random.uniform(0.5, 0.9)
-            # Chuva NÃO acumula mais (pluviômetro estabilizado)
+        elif step < 24:
+            # FASE 3: A Chuva Diminui Como Cresceu (Chuva esmaece gradualmente, pressão sobe, sol reabre, umidade desce)
+            state["fase_chuva_label"] = "Fase 3: Chuva Diminuindo / Estiando"
+            state["pressao"] = min(1019, state["pressao"] + random.randint(1, 2)) # Alta pressão avançando gradualmente
+            state["luz_pct"] = min(80, state["luz_pct"] + random.randint(6, 9))   # Sol reabrindo
+            state["umidade"] = max(60, state["umidade"] - random.randint(3, 5))   # Secando gradualmente
+            state["temperatura"] = min(24.0, state["temperatura"] + random.uniform(0.4, 0.7))
+            # Chuva diminui suavemente passo a passo, espelhando a subida!
+            sub_chuva = random.uniform(3.5, 5.0)
+            state["chuva_mm"] = max(0.0, state["chuva_mm"] - sub_chuva)
+            if step == 23:
+                state["chuva_mm"] = 0.0 # Garante zerado ao fim da fase de estiagem
             
         else:
-            # FASE 4: Tempo Aberto e Firme Restabelecido (Sol pleno, pressão alta, clima estável)
-            state["fase_chuva_label"] = "Tempo Firme e Aberto"
-            state["pressao"] = random.randint(1019, 1022)
+            # FASE 4: Tempo Firme e Sol Aberto (Sol pleno, pressão alta, clima estável pós-chuva)
+            state["fase_chuva_label"] = "Fase 4: Tempo Firme e Sol Aberto"
+            state["chuva_mm"] = 0.0
+            state["pressao"] = random.randint(1018, 1022)
             state["luz_pct"] = random.randint(85, 95)
             state["umidade"] = random.randint(50, 58)
             state["temperatura"] = max(24.0, min(26.5, state["temperatura"] + random.uniform(-0.2, 0.3)))
-            if step == 15:
-                state["chuva_mm"] = 0.0 # Reseta o pluviômetro para o próximo ciclo de chuva
 
     elif escolha == '3': # Frio Polar Seco
         state["temperatura"] += random.uniform(-0.2, 0.2)
         state["umidade"] += random.randint(-1, 1)
         state["pressao"] += random.randint(-1, 1)
 
-    elif escolha == '4': # Quente Esfriando
+    elif escolha == '4': # Quente Esfriando (Frente Fria)
         if state["temperatura"] > 17.5:
-            state["temperatura"] -= random.uniform(0.7, 1.6)
-        state["umidade"] += random.randint(1, 3)
-        state["luz_pct"] -= random.randint(1, 4)
+            state["temperatura"] -= random.uniform(0.7, 1.4)
+        else:
+            state["temperatura"] = max(16.5, min(18.5, state["temperatura"] + random.uniform(-0.2, 0.2)))
+        state["umidade"] = min(88, state["umidade"] + random.randint(1, 3))
+        state["luz_pct"] = max(35, state["luz_pct"] - random.randint(1, 3))
 
     elif escolha == '5': # Alerta: Temporal Severo & Trovoada
-        # Queda barométrica contínua e drástica
-        if state["pressao"] > 984:
-            state["pressao"] -= random.randint(2, 4)
-        state["luz_pct"] = max(4, state["luz_pct"] - random.randint(3, 8))
-        state["umidade"] = min(100, state["umidade"] + random.randint(1, 3))
-        state["chuva_mm"] += random.uniform(6.0, 18.0) # Chuva torrencial acumulando rápido
-        state["temperatura"] -= random.uniform(0.3, 0.8)
+        # Queda barométrica contínua até o vale da tempestade (983-987 hPa)
+        if state["pressao"] > 985:
+            state["pressao"] -= random.randint(1, 3)
+        else:
+            state["pressao"] = random.randint(983, 987)
+            
+        state["luz_pct"] = max(6, min(22, state["luz_pct"] - random.randint(1, 3)))
+        state["umidade"] = min(99, max(94, state["umidade"] + random.randint(0, 2)))
+        
+        # Chuva torrencial acumulando até nível alto de tempestade (60-85mm), oscilando sem explodir para 490mm
+        if state["chuva_mm"] < 70.0:
+            state["chuva_mm"] += random.uniform(3.5, 7.0)
+        else:
+            state["chuva_mm"] += random.uniform(-1.0, 1.5)
+            state["chuva_mm"] = max(60.0, min(85.0, state["chuva_mm"]))
+            
+        # Temperatura arrefece com o temporal, mas estabiliza em clima tropical realista (18.0°C a 20.5°C, NUNCA despenca para -32°C!)
+        if state["temperatura"] > 19.5:
+            state["temperatura"] -= random.uniform(0.3, 0.6)
+        else:
+            state["temperatura"] += random.uniform(-0.2, 0.2)
+        state["temperatura"] = max(18.0, min(20.5, state["temperatura"]))
 
     elif escolha == '6': # Onda de Calor Extrema
         state["temperatura"] += random.uniform(-0.3, 0.4)
@@ -658,6 +695,38 @@ def atualizar_estado(state: dict, escolha: str, id_offset: int = 0):
         state["chuva_mm"] = min(480.0, state["chuva_mm"] + random.uniform(1.0, 3.0))
         state["pressao"] = random.randint(918, 925)
         state["gas"] = random.randint(580, 750)
+
+    elif escolha == '13': # Chuva com Queda Térmica Controlada até 10-13°C (Alerta de Frio da API)
+        # Queda suave e progressiva (NÃO queda livre!) até atingir a faixa de 10.5°C a 13.0°C
+        if state["temperatura"] > 12.5:
+            # Desce suavemente de 0.35°C a 0.65°C por pulso
+            state["temperatura"] -= random.uniform(0.35, 0.65)
+        else:
+            # Ao atingir a faixa de frio, estabiliza e oscila suavemente para manter o alerta de frio ativo
+            state["temperatura"] += random.uniform(-0.2, 0.2)
+            
+        # Trava rígida: estabiliza estritamente entre 10.2°C e 13.0°C (nunca desce para negativos!)
+        if state["temperatura"] <= 13.0:
+            state["temperatura"] = max(10.2, min(13.0, state["temperatura"]))
+        
+        # Chuva contínua oscilando naturalmente entre 12mm e 26mm
+        state["chuva_mm"] += random.uniform(-0.6, 0.6)
+        state["chuva_mm"] = max(12.0, min(26.0, state["chuva_mm"]))
+        
+        # Umidade alta e realista de chuva
+        state["umidade"] += random.randint(-1, 1)
+        state["umidade"] = max(89, min(97, state["umidade"]))
+        
+        # Luz moderada/baixa de dia encoberto de chuva
+        state["luz_pct"] += random.randint(-2, 2)
+        state["luz_pct"] = max(20, min(36, state["luz_pct"]))
+        
+        # Pressão estável de dia chuvoso
+        state["pressao"] += random.randint(-1, 1)
+        state["pressao"] = max(1008, min(1013, state["pressao"]))
+        
+        state["gas"] += random.randint(-1, 1)
+        state["gas"] = max(16, min(32, state["gas"]))
 
     # Limitadores físicos (Clamping de Realidade)
     state["temperatura"] = max(-35.0, min(55.0, state["temperatura"]))
@@ -762,8 +831,8 @@ def main():
                 elif escolha == '2':
                     fase = estacoes_ativas[0]["state"].get("fase_chuva_label", "")
                     step = estacoes_ativas[0]["state"].get("chuva_ciclo_step", 1)
-                    p_idx = ((step - 1) % 16) + 1
-                    extra_info = f" | 🌦️ [{fase} - Passo {p_idx}/16]"
+                    p_idx = ((step - 1) % 32) + 1
+                    extra_info = f" | 🌦️ [{fase} - Passo {p_idx}/32]"
                 print(f"\n=== 🚀 PULSO DO ENXAME [Ciclo #{loop_counter} | {len(estacoes_ativas)} Estações Ativas | {ts_agora}{extra_info}] ===")
 
             for i_est, est in enumerate(estacoes_ativas):
@@ -805,8 +874,8 @@ def main():
                     if escolha == '2':
                         fase = state.get("fase_chuva_label", "")
                         step = state.get("chuva_ciclo_step", 1)
-                        p_idx = ((step - 1) % 16) + 1
-                        print(f"\n🌦️ [FASE DA CHUVA]: {fase} (Passo {p_idx}/16)")
+                        p_idx = ((step - 1) % 32) + 1
+                        print(f"\n🌦️ [FASE DA CHUVA]: {fase} (Passo {p_idx}/32)")
                     print(f"=== 📨 [{int(time.time() * 1000)}] MQTT P/ BACKEND [{m_info['nome']}] ===\n{mensagem_json}")
                 
                 ret_dados = client.publish(est["topic_dados"], mensagem_json)
