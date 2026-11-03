@@ -344,8 +344,8 @@ DICIONARIO_MODOS = {
     '13': {
         'nome': 'Chuva com Queda Térmica (Alerta de Frio)',
         'icone': '🌧️❄️',
-        'desc': 'Chuva ativa + queda suave e controlada até 10-13°C para disparar o alerta de frio da API.',
-        'ui': '🌧️ Chuva contínua + Alerta de Frio na API (estabiliza entre 10°C e 13°C)'
+        'desc': 'Chuva ativa + queda suave até 7-9°C (abaixo de 10°C) para disparar alerta de frio da API.',
+        'ui': '🌧️ Chuva contínua + Alerta de Frio na API (estabiliza entre 7°C e 9°C)'
     }
 }
 
@@ -696,18 +696,18 @@ def atualizar_estado(state: dict, escolha: str, id_offset: int = 0):
         state["pressao"] = random.randint(918, 925)
         state["gas"] = random.randint(580, 750)
 
-    elif escolha == '13': # Chuva com Queda Térmica Controlada até 10-13°C (Alerta de Frio da API)
-        # Queda suave e progressiva (NÃO queda livre!) até atingir a faixa de 10.5°C a 13.0°C
-        if state["temperatura"] > 12.5:
+    elif escolha == '13': # Chuva com Queda Térmica Controlada abaixo de 10°C (7°C a 9°C - Alerta de Frio)
+        # Queda suave e progressiva (NÃO queda livre!) até atingir a faixa abaixo de 10°C (7.5°C a 9.4°C)
+        if state["temperatura"] > 8.8:
             # Desce suavemente de 0.35°C a 0.65°C por pulso
             state["temperatura"] -= random.uniform(0.35, 0.65)
         else:
-            # Ao atingir a faixa de frio, estabiliza e oscila suavemente para manter o alerta de frio ativo
+            # Ao atingir o patamar abaixo de 10°C, oscila suavemente para manter o alerta de frio ativo
             state["temperatura"] += random.uniform(-0.2, 0.2)
             
-        # Trava rígida: estabiliza estritamente entre 10.2°C e 13.0°C (nunca desce para negativos!)
-        if state["temperatura"] <= 13.0:
-            state["temperatura"] = max(10.2, min(13.0, state["temperatura"]))
+        # Trava rígida: estabiliza estritamente entre 7.2°C e 9.4°C (garantido abaixo de 10°C, sem ir para negativos!)
+        if state["temperatura"] <= 9.6:
+            state["temperatura"] = max(7.2, min(9.4, state["temperatura"]))
         
         # Chuva contínua oscilando naturalmente entre 12mm e 26mm
         state["chuva_mm"] += random.uniform(-0.6, 0.6)
