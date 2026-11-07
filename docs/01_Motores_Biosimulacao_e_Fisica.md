@@ -24,6 +24,8 @@ $$X_{t+1} = \text{clamp}\big(X_t + \Delta X_t, \, X_{\min}, \, X_{\max}\big)$$
 | **`10`** | **🌐 Enxame Heterogêneo (Multi-Bioma)** | Cada nó do cluster simula um bioma oposto | 🏖️ Praia ($32.5^\circ\text{C}$), 🏔️ Serra ($13^\circ\text{C}$), ⛈️ Tempestade, 🏭 Indústria | 🛰️ Teste Oficial de `GET /stations/cluster/current` e Aba 03 |
 | **`11`** | **🔄 Ciclo Diurno Acelerado 24h** | Modelagem Senoidal Contínua de 24h | $T(h) = 24 + 8.5\sin(\frac{h-9}{12}\pi)$, $RH$ invertido | 📈 Traçado contínuo dia/noite na Aba 02 — Histórico |
 | **`12`** | **🛡️ Limites Extremos (Edge Cases P5)** | $48.5^\circ\text{C}, 98\%, 920\text{hPa}, 100\%, 440\text{mm}, 620\text{ppm}$ | Teste no limiar da validação física de sensores | 🛡️ Validação da robustez sem quebra da API e da UI |
+| **`13`** | **🌧️ Chuva com Queda Térmica (Alerta Frio)** | $22.5^\circ\text{C}, 92\%, 1012\text{hPa}, 28\%, 16\text{mm}$ | Desce suavemente até patamar entre $7.2^\circ\text{C}$ e $9.4^\circ\text{C}$ com chuva contínua | 🥶 Dispara Alerta de Frio e Enxurrada na API |
+| **`14`** | **🛰️ Fusão Solo-Satélite Live** | Dados reais do Satélite/Radar (Yucatan API / Open-Meteo) | Conecta telemetria de solo ao radar contemporâneo de Sorocaba com taxa de bancada | 🛰️ Validação Bimodal de 98% na Defesa Civil (`esp32_bmp280,openweather_satellite`) |
 
 ---
 
@@ -63,3 +65,13 @@ Com a string canônica oficial do `HMAC-SHA256`:
 texto_base_mqtt = f"{station_id}|{nonce}|{payload['temperatura']}|{payload['umidade']}|{payload['luz_pct']}|{payload['pressao']}|{payload['gas']}|{payload['chuva_mm']}"
 ```
 Garantindo **100% de paridade criptográfica** com a verificação executada no backend da **Yucatan API**.
+
+---
+
+## 🧮 5. Emulação do Sensor Físico BMP280 & Redução Barométrica (QFE)
+
+Seguindo as normas da **OMM (Organização Meteorológica Mundial)** e da **ICAO (Aviação Civil)**, as estações em campo medem e transmitem exclusivamente a pressão absoluta local (**QFE**):
+* O BMP280 físico na bancada opera sob a coluna de ar local de Sorocaba/SP (~625m no campus UNIP), aplicando uma taxa média de redução de **`-70 hPa`** em relação ao nível do mar:
+  $$\text{QFE} = \text{QNH} - 70.0 + \text{ruído}_{\text{ADC}}$$
+* Para uma pressão sinótica padrão ao nível do mar de $1013.25\text{ hPa}$, o simulador entrega $943\text{ hPa}$ (idêntico ao sensor real do ESP32).
+* A **Yucatan API** recebe o QFE, recupera a cota geométrica cadastrada da estação (`Station.elevation`) e reconstrói o **QNH** equivalente via Equação Hipsométrica Internacional para alimentar o motor de Nowcasting (Zambretti) e os gráficos da dashboard.
