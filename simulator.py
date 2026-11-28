@@ -514,13 +514,13 @@ DICIONARIO_MODOS = {
         'nome': 'Enxame Heterogêneo (Multi-Bioma / Macroclima)',
         'icone': '🌐',
         'desc': 'Cada estação simula um microclima oposto (Praia, Serra Fria, Temporal, Indústria).',
-        'ui': '🛰️ Teste Oficial de GET /stations/cluster/current e aba 03 — Macroclima'
+        'ui': '🛰️ Teste Oficial de GET /stations/cluster/current e aba 03 - Macroclima'
     },
     '11': {
         'nome': 'Ciclo Diurno Acelerado 24 Horas',
         'icone': '🔄',
         'desc': 'Simula 24h completas em minutos (madrugada fria -> pico solar -> entardecer -> noite).',
-        'ui': '📈 Curvas senoidais contínuas nos gráficos da aba 02 — Histórico'
+        'ui': '📈 Curvas senoidais contínuas nos gráficos da aba 02 - Histórico'
     },
     '12': {
         'nome': 'Limites Extremos (Edge Cases Válidos de P5)',

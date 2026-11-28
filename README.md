@@ -6,7 +6,7 @@
 
 ## 🎯 Escopo & Os 2 Módulos do Repositório
 
-Este repositório cumpre dois papéis complementares no ecossistema **Yucatan** (UNIP Sorocaba — Projeto e Desenvolvimento 2):
+Este repositório cumpre dois papéis complementares no ecossistema **Yucatan** (UNIP Sorocaba - Projeto e Desenvolvimento 2):
 
 1. **`simulator.py` (Gêmeo Digital Multi-Estação & Enxame do ESP32)**:
    * Emula com fidelidade bit-a-bit o comportamento do firmware C++ (`estacao.cpp`) sem exigir a placa física conectada na porta USB.
@@ -104,6 +104,6 @@ Disparado continuamente na cadência escolhida (`2s`, `5s` ou `10s`) com assinat
 
 ## 📚 Documentação Técnica Aprofundada (`/docs`)
 
-1. [**`01_Motores_Biosimulacao_e_Fisica.md`**](docs/01_Motores_Biosimulacao_e_Fisica.md) — Modelagem estocástica dos 12 modos climáticos, cadência configurável, travas de domínio físico (*Clamping*) e aritmética de nonce sem drift IEEE 754 (`time_ns`).
-2. [**`02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md`**](docs/02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md) — Base da Geolocalização no Simulador: drivers multiplataforma (`pywifi`, `nmcli`, `airport`), filtro de deduplicação GDOP (`0xFD` bitmask), `heapq.nlargest` $O(N \log K)$ e criptografia `AESGCM`.
-3. [**`03_Arsenal_RedTeam_e_Provas_Logicas.md`**](docs/03_Arsenal_RedTeam_e_Provas_Logicas.md) — Documentação completa do `ataque_mqtt.py`: dissecação dos 6 ataques cibernéticos e a Tabela-Verdade provando como a API neutraliza cada vetor.
+1. [**`01_Motores_Biosimulacao_e_Fisica.md`**](docs/01_Motores_Biosimulacao_e_Fisica.md) - Modelagem estocástica dos 12 modos climáticos, cadência configurável, travas de domínio físico (*Clamping*) e aritmética de nonce sem drift IEEE 754 (`time_ns`).
+2. [**`02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md`**](docs/02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md) - Base da Geolocalização no Simulador: drivers multiplataforma (`pywifi`, `nmcli`, `airport`), filtro de deduplicação GDOP (`0xFD` bitmask), `heapq.nlargest` $O(N \log K)$ e criptografia `AESGCM`.
+3. [**`03_Arsenal_RedTeam_e_Provas_Logicas.md`**](docs/03_Arsenal_RedTeam_e_Provas_Logicas.md) - Documentação completa do `ataque_mqtt.py`: dissecação dos 6 ataques cibernéticos e a Tabela-Verdade provando como a API neutraliza cada vetor.

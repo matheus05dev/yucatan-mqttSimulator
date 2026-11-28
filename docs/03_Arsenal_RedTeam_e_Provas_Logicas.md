@@ -1,4 +1,4 @@
-# 03 — Arsenal Red-Team (`ataque_mqtt.py`) & Provas Lógicas de Defesa
+# 03 - Arsenal Red-Team (`ataque_mqtt.py`) & Provas Lógicas de Defesa
 
 Este documento especifica o funcionamento da suíte de testes de intrusão [**`ataque_mqtt.py`**](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/ataque_mqtt.py). O script foi desenhado para executar **6 ataques cibernéticos reais** contra o Broker MQTT e provar empiricamente (no console da **Yucatan API** e no banco PostgreSQL) como a arquitetura Zero-Trust neutraliza cada ameaça em memória RAM via **Drop Silencioso**.
 
@@ -25,7 +25,7 @@ flowchart TD
 
 ## 🔬 2. Dissecação Técnica de Cada Ataque vs. Resposta da API
 
-### Ataque 1 — MITM *COM* Chave Secreta Vazada (Linhas 55–71)
+### Ataque 1 - MITM *COM* Chave Secreta Vazada (Linhas 55–71)
 * **Hipótese de Ameaça**: Um invasor conseguiu extrair o `HARDWARE_SECRET_TOKEN` (ex.: via engenharia reversa ou vazamento de `.env`) e tenta injetar leituras catastróficas (`temperatura: 999`, `pressao: 9999`) com uma assinatura `HMAC-SHA256` **matematicamente válida** e `nonce` atual.
 * **O que o script faz**:
   ```python
@@ -37,14 +37,14 @@ flowchart TD
 
 ---
 
-### Ataque 2 — MITM *SEM* Chave Secreta (Linhas 72–88)
+### Ataque 2 - MITM *SEM* Chave Secreta (Linhas 72–88)
 * **Hipótese de Ameaça**: Um invasor conectado ao Mosquitto tenta publicar dados falsos assinando com uma chave chutada (`b"chave_inventada_pelo_hacker"`).
 * **Como a API neutraliza (`Proposição P4 = F`)**:
   A comparação em tempo constante `hmac.compare_digest(computed_sig, signature)` retorna `False`. O pacote é descartado na 4ª barreira em microssegundos.
 
 ---
 
-### Ataque 3 — Ataque de Replay Temporal (Linhas 89–101)
+### Ataque 3 - Ataque de Replay Temporal (Linhas 89–101)
 * **Hipótese de Ameaça**: O invasor captura no ar um pacote legítimo assinado pela estação verdadeira (com `REAL_SECRET` e valores físicos normais `25°C, 1013 hPa`) e tenta reenviá-lo horas depois para congelar o dashboard no passado.
 * **O que o script faz**:
   ```python
@@ -56,7 +56,7 @@ flowchart TD
 
 ---
 
-### Ataque 4 — Manipulação Criptográfica Bit-Flipping no `AES-256-GCM` (Linhas 102–122)
+### Ataque 4 - Manipulação Criptográfica Bit-Flipping no `AES-256-GCM` (Linhas 102–122)
 * **Hipótese de Ameaça**: No tópico `estacao/{UUID}/localizacao`, um atacante intercepta o pacote cifrado e altera **1 único byte** do `ciphertext` aplicando um `XOR` binário (`^ 0xFF`) para tentar deslocar a localização da estação no mapa sem conhecer a chave.
 * **O que o script faz**:
   ```python
@@ -68,21 +68,21 @@ flowchart TD
 
 ---
 
-### Ataque 5 — Spam Ghost / Exaustão de Persistência no PostgreSQL (Linhas 123–135)
+### Ataque 5 - Spam Ghost / Exaustão de Persistência no PostgreSQL (Linhas 123–135)
 * **Hipótese de Ameaça**: O atacante dispara um laço gerando $N$ estações fantasmas (`uuid.uuid4()`) a cada milissegundo para tentar acionar a auto-criação de estações (`ensure_station_exists_by_id`) e lotar o disco do banco PostgreSQL com milhões de registros lixo.
 * **Como a API neutraliza (`Inversão Arquitetural Zero-Trust`)**:
   Na `yucatan-api`, a função `ensure_station_exists_by_id` só é chamada na **linha 120 de `mqtt.py`**, **depois** que o pacote já superou `HMAC-SHA256` e `SENSOR_LIMITS`. Como os pacotes do Spam Ghost não possuem assinatura válida, `100%` das milhões de requisições morrem na memória RAM com **zero queries emitidas ao PostgreSQL**.
 
 ---
 
-### Ataque 6 — Sniffer Passivo + Ataque de Spoofing (Anti-Banimento) (Linhas 136–179)
+### Ataque 6 - Sniffer Passivo + Ataque de Spoofing (Anti-Banimento) (Linhas 136–179)
 * **Hipótese de Ameaça (O Ataque Mais Sofisticado)**:
   Se um servidor IoT implementar um *Firewall de Rate-Limit / Fail2Ban ingênuo* que bloqueia por 10 minutos qualquer `station_id` que envie 20 pacotes com assinatura inválida, um invasor pode derrubar uma estação legítima sem saber a senha dela!
 * **O que o script faz**:
   1. Entra em **Modo Sniffer** assinando `estacao/+/dados` no Mosquitto;
   2. Aguarda silenciosamente uma estação ESP32 real transmitir na rede e captura o seu `station_id` verdadeiro (`alvo_uuid = vitima_capturada[0]`);
   3. Desconecta o sniffer e dispara uma rajada de $N$ pacotes com assinaturas falsas em nome da `alvo_uuid` para tentar forçar o backend a banir a estação verdadeira!
-* **Como a API neutraliza (`ADR 02 — Revogação de Banimento por ID + Silent Drop`)**:
+* **Como a API neutraliza (`ADR 02 - Revogação de Banimento por ID + Silent Drop`)**:
   Exatamente por causa desse vetor demonstrado pelo `ataque_mqtt.py`, a arquitetura da **Yucatan API** aboliu listas de banimento por `station_id`. Cada pacote é julgado individualmente por sua prova matemática (`HMAC-SHA256`): a rajada falsa do atacante sofre *Silent Drop* em RAM, enquanto o pacote verdadeiro enviado pelo ESP32 legítimo no segundo seguinte é aceito normalmente, mantendo **100% de disponibilidade (*Uptime*)** da estação vítima!
 
 ---

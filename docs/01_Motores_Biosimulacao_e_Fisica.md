@@ -1,4 +1,4 @@
-# 01 — Motores de Biosimulação Climática, Travas Físicas & Suíte de Testes da API
+# 01 - Motores de Biosimulação Climática, Travas Físicas & Suíte de Testes da API
 
 Este documento detalha o funcionamento matemático e estocástico do Gêmeo Digital em [`simulator.py`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py), projetado para gerar curvas meteorológicas realistas e testar o cálculo de sensação térmica (Rothfusz), ponto de orvalho (Magnus-Tetens), tendência barométrica (Zambretti Nowcasting) e endpoints de cluster na **Yucatan API**.
 
@@ -22,7 +22,7 @@ $$X_{t+1} = \text{clamp}\big(X_t + \Delta X_t, \, X_{\min}, \, X_{\max}\big)$$
 | **`8`** | **🌤️ Pós-Chuva / Melhora Rápida** | $19.5^\circ\text{C}, 92\%, 1006\text{hPa}, 35\%, 35\text{mm}$ | $\Delta P \sim +[2, 4]\text{hPa}$ até $1024$, $\Delta C = 0$, $RH \downarrow$ | 🟢 `Melhora rápida do tempo / Tempo Seco e Bom predominando!` |
 | **`9`** | **🌙 Sereno Noturno & Orvalho Saturado** | $16^\circ\text{C}, 97\%, 1014\text{hPa}, 0\%, 0\text{mm}$ | $Luz = 0\%$, $T \approx T_{\text{dew}} \approx 16^\circ\text{C}$ | 🟣 `Tempo úmido e sereno noturno típico (Sem chuva iminente)` |
 | **`10`** | **🌐 Enxame Heterogêneo (Multi-Bioma)** | Cada nó do cluster simula um bioma oposto | 🏖️ Praia ($32.5^\circ\text{C}$), 🏔️ Serra ($13^\circ\text{C}$), ⛈️ Tempestade, 🏭 Indústria | 🛰️ Teste Oficial de `GET /stations/cluster/current` e Aba 03 |
-| **`11`** | **🔄 Ciclo Diurno Acelerado 24h** | Modelagem Senoidal Contínua de 24h | $T(h) = 24 + 8.5\sin(\frac{h-9}{12}\pi)$, $RH$ invertido | 📈 Traçado contínuo dia/noite na Aba 02 — Histórico |
+| **`11`** | **🔄 Ciclo Diurno Acelerado 24h** | Modelagem Senoidal Contínua de 24h | $T(h) = 24 + 8.5\sin(\frac{h-9}{12}\pi)$, $RH$ invertido | 📈 Traçado contínuo dia/noite na Aba 02 - Histórico |
 | **`12`** | **🛡️ Limites Extremos (Edge Cases P5)** | $48.5^\circ\text{C}, 98\%, 920\text{hPa}, 100\%, 440\text{mm}, 620\text{ppm}$ | Teste no limiar da validação física de sensores | 🛡️ Validação da robustez sem quebra da API e da UI |
 | **`13`** | **🌧️ Chuva com Queda Térmica (Alerta Frio)** | $22.5^\circ\text{C}, 92\%, 1012\text{hPa}, 28\%, 16\text{mm}$ | Desce suavemente até patamar entre $7.2^\circ\text{C}$ e $9.4^\circ\text{C}$ com chuva contínua | 🥶 Dispara Alerta de Frio e Enxurrada na API |
 | **`14`** | **🛰️ Fusão Solo-Satélite Live** | Dados reais do Satélite/Radar (Yucatan API / Open-Meteo) | Conecta telemetria de solo ao radar contemporâneo de Sorocaba com taxa de bancada | 🛰️ Validação Bimodal de 98% na Defesa Civil (`esp32_bmp280,openweather_satellite`) |
