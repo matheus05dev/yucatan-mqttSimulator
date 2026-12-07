@@ -10,3 +10,10 @@ __pycache__/
 # Arquivos Gerados Localmente pelo Simulador
 estacao_config.txt
 estacoes.json
+
+# IDEs e Sistema Operacional
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.pyc

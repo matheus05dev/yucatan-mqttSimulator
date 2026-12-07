@@ -1,6 +1,6 @@
 # 02 - Base da Geolocalização no Simulador: Captura RF Multiplataforma, Filtro GDOP & `AES-256-GCM`
 
-Este documento detalha como o [`simulator.py`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py) atua como um Gêmeo Digital fiel da camada de radiolocalização do ESP32, suportando nativamente **Windows, Linux e macOS (Apple Silicon / Intel)**, aplicando o filtro espacial contra diluição geométrica de precisão (**GDOP**) e cifrando o envelope em **`AES-256-GCM`**.
+Este documento detalha como o [`simulator.py`](../simulator.py) atua como um Gêmeo Digital fiel da camada de radiolocalização do ESP32, suportando nativamente **Windows, Linux e macOS (Apple Silicon / Intel)**, aplicando o filtro espacial contra diluição geométrica de precisão (**GDOP**) e cifrando o envelope em **`AES-256-GCM`**.
 
 ---
 

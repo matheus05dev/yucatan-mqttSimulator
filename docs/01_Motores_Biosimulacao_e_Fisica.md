@@ -1,6 +1,6 @@
 # 01 - Motores de Biosimulação Climática, Travas Físicas & Suíte de Testes da API
 
-Este documento detalha o funcionamento matemático e estocástico do Gêmeo Digital em [`simulator.py`](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/simulator.py), projetado para gerar curvas meteorológicas realistas e testar o cálculo de sensação térmica (Rothfusz), ponto de orvalho (Magnus-Tetens), tendência barométrica (Zambretti Nowcasting) e endpoints de cluster na **Yucatan API**.
+Este documento detalha o funcionamento matemático e estocástico do Gêmeo Digital em [`simulator.py`](../simulator.py), projetado para gerar curvas meteorológicas realistas e testar o cálculo de sensação térmica (Rothfusz), ponto de orvalho (Magnus-Tetens), tendência barométrica (Zambretti Nowcasting) e endpoints de cluster na **Yucatan API**.
 
 ---
 

@@ -24,7 +24,7 @@ Este repositório cumpre dois papéis complementares no ecossistema **Yucatan** 
 
 ```text
 yucatan-mqttSimulator/
-├── simulator.py            # Gêmeo Digital (12 motores climáticos + Modo Enxame + pywifi + AES-GCM + HMAC)
+├── simulator.py            # Gêmeo Digital (14 motores climáticos + Modo Enxame + pywifi + AES-GCM + HMAC)
 ├── ataque_mqtt.py          # Arsenal Red-Team com 6 ataques contra o Broker/API
 ├── estacoes.json           # Registro persistente das estações do cluster (UUIDs e nomes)
 ├── estacao_config.txt      # Compatibilidade de identidade unitária do primeiro boot
@@ -61,7 +61,7 @@ HARDWARE_SECRET_TOKEN="sua_chave_secreta_compartilhada"
 
 ### 3. Executar o Simulador ou o Arsenal Red-Team
 ```powershell
-# Rodar o Gêmeo Digital (escolha uma estação ou [T] Enxame, cadência 2s/5s/10s e modos 1 a 12)
+# Rodar o Gêmeo Digital (escolha uma estação ou [T] Enxame, cadência 2s/5s/10s e modos 1 a 14)
 python simulator.py
 
 # Rodar a Suíte de Ataques IoT (escolha entre os ataques 1 a 6 no menu)
@@ -104,6 +104,6 @@ Disparado continuamente na cadência escolhida (`2s`, `5s` ou `10s`) com assinat
 
 ## 📚 Documentação Técnica Aprofundada (`/docs`)
 
-1. [**`01_Motores_Biosimulacao_e_Fisica.md`**](docs/01_Motores_Biosimulacao_e_Fisica.md) - Modelagem estocástica dos 12 modos climáticos, cadência configurável, travas de domínio físico (*Clamping*) e aritmética de nonce sem drift IEEE 754 (`time_ns`).
+1. [**`01_Motores_Biosimulacao_e_Fisica.md`**](docs/01_Motores_Biosimulacao_e_Fisica.md) - Modelagem estocástica dos 14 modos climáticos, cadência configurável, travas de domínio físico (*Clamping*) e aritmética de nonce sem drift IEEE 754 (`time_ns`).
 2. [**`02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md`**](docs/02_Base_Geolocalizacao_e_Captura_RF_PyWiFi.md) - Base da Geolocalização no Simulador: drivers multiplataforma (`pywifi`, `nmcli`, `airport`), filtro de deduplicação GDOP (`0xFD` bitmask), `heapq.nlargest` $O(N \log K)$ e criptografia `AESGCM`.
 3. [**`03_Arsenal_RedTeam_e_Provas_Logicas.md`**](docs/03_Arsenal_RedTeam_e_Provas_Logicas.md) - Documentação completa do `ataque_mqtt.py`: dissecação dos 6 ataques cibernéticos e a Tabela-Verdade provando como a API neutraliza cada vetor.

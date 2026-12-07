@@ -1,6 +1,6 @@
 # 03 - Arsenal Red-Team (`ataque_mqtt.py`) & Provas Lógicas de Defesa
 
-Este documento especifica o funcionamento da suíte de testes de intrusão [**`ataque_mqtt.py`**](file:///C:/Users/Usuario/Documents/Projetos/yucatan-mqttSimulator/ataque_mqtt.py). O script foi desenhado para executar **6 ataques cibernéticos reais** contra o Broker MQTT e provar empiricamente (no console da **Yucatan API** e no banco PostgreSQL) como a arquitetura Zero-Trust neutraliza cada ameaça em memória RAM via **Drop Silencioso**.
+Este documento especifica o funcionamento da suíte de testes de intrusão [**`ataque_mqtt.py`**](../ataque_mqtt.py). O script foi desenhado para executar **6 ataques cibernéticos reais** contra o Broker MQTT e provar empiricamente (no console da **Yucatan API** e no banco PostgreSQL) como a arquitetura Zero-Trust neutraliza cada ameaça em memória RAM via **Drop Silencioso**.
 
 ---
 
